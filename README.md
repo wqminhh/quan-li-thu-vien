@@ -14,7 +14,8 @@ Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống tro
 | Thiết kế, mô hình dữ liệu, API và triển khai | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | Rủi ro, cấu hình và quản lý thay đổi | [RISKS](docs/RISKS.md) |
 | Kết quả kiểm thử và truy vết nghiệm thu | [TEST-REPORT](docs/TEST-REPORT.md) |
-| Phiên bản bàn giao và cách vận hành | [RELEASE](docs/RELEASE.md) |
+| Phiên bản cải tiến và biên bản nghiệm thu | [v1.0.1-cse3045](docs/RELEASE-v1.0.1.md) |
+| Phiên bản báo cáo PDF gốc | [v1.0.0-cse3045](docs/RELEASE.md) |
 | Kịch bản demo và câu hỏi chuẩn bị | [DEMO](docs/DEMO.md) |
 | Báo cáo và tài liệu trình chiếu | [Hồ sơ trình bày](docs/submission/README.md) |
 
@@ -64,3 +65,5 @@ npm test
 ```
 
 Bộ kiểm thử chạy máy chủ thử ở cổng localhost ngẫu nhiên. Các ca bao gồm hai sinh viên đặt trùng, thủ thư xếp chỗ đúng lúc sinh viên đặt, lượt liền nhau, quyền API, SSE, check-in, đến muộn, trả sớm, đổi chỗ nguyên tử, giờ mở cửa, ảnh, hàng chờ, phòng nhóm, QR và CSV.
+
+Ca hồi quy T08 kiểm gợi ý theo thời lượng, lượt nối sát, mốc đóng cửa và ngày nghỉ. Chạy `node scripts/check-browser.mjs` để kiểm cả thao tác đổi thời lượng, trạng thái đang tải và đồng bộ hai phiên Chrome.

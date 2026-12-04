@@ -12,6 +12,7 @@
 | 6 | Liên kết từ yêu cầu đến test, log và tag | [Danh mục bằng chứng](#6-truy-vết-và-quy-ước) |
 | 7 | Tích hợp giờ gợi ý đúng thời lượng và khóa xác nhận khi chờ phản hồi | [Thay đổi mã](#7-phát-triển-và-tích-hợp) |
 | 8 | Tái hiện lỗi, sửa và kiểm lại API, SQLite cùng hai phiên Chrome | [Kiểm thử](#8-kiểm-thử-và-cải-tiến) |
+| 9 | Chốt tự nghiệm thu, hướng dẫn chạy và mốc bàn giao | [Biên bản](RELEASE-v1.0.1.md) |
 
 ## 1. Chọn bài toán
 
@@ -76,3 +77,7 @@ Ngày 04/12/2026, ứng viên giờ được chuyển sang tính từ thời lư
 ## 8. Kiểm thử và cải tiến
 
 Chạy ca [T08 trên mã cũ](evidence/cse3045-1.0.1/t08-before.txt) trước khi sửa. Assertion đúng tình huống 09:30 thất bại. Sau khi sửa, [8 ca API và SQLite](evidence/cse3045-1.0.1/api-tests.txt) đạt, và [Chrome](evidence/cse3045-1.0.1/browser-check.txt) xác nhận thời lượng, khóa nút khi đang tải và đồng bộ. Không cần thay đổi schema hay di trú dữ liệu cho cải tiến này.
+
+## 9. Nghiệm thu và triển khai
+
+Phiên bản `v1.0.1-cse3045` dùng cùng SQLite và cấu hình demo. [Biên bản](RELEASE-v1.0.1.md) ghi kết quả, giới hạn, hướng dẫn vận hành và demo lỗi. Bộ PDF đã chốt ở `v1.0.0-cse3045` là mốc báo cáo lịch sử. Khi trình bày bản cải tiến, dùng thêm [báo cáo kiểm thử](TEST-REPORT.md) và biên bản mới.
