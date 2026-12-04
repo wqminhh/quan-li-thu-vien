@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { openLibrary, Problem } from './library.mjs';
+import { studentRegistration } from './registration.mjs';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -39,9 +40,10 @@ async function readJson(request) {
   }
 }
 
-export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey, publicOrigin } = {}) {
+export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey, publicOrigin, schoolDomain } = {}) {
   const streams = new Set();
   const loginAttempts = new Map();
+  const registration = studentRegistration(library, { schoolDomain, mailGateway, mailKey });
   let revision = library.revision();
   let lastHeartbeat = Date.now();
   let lastMail = 0;
@@ -65,6 +67,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
       }
       if (Date.now() - lastHeartbeat >= 15_000) {
         lastHeartbeat = Date.now();
+        registration.expire(lastHeartbeat);
         for (const client of streams) client.write(': heartbeat\n\n');
         for (const [address, attempt] of loginAttempts) {
           if (attempt.until <= lastHeartbeat) loginAttempts.delete(address);
@@ -119,7 +122,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         return;
       }
       if (method === 'GET') {
-        if (pathname === '/api/catalog') return json({ ...library.catalog(), viewer });
+        if (pathname === '/api/catalog') return json({ ...library.catalog(), viewer, registration: registration.config });
         if (pathname === '/api/availability') return json(library.available({
           mode: searchParams.get('mode'), minutes: Number(searchParams.get('minutes')),
           starts: Number(searchParams.get('starts')), ends: Number(searchParams.get('ends'))
@@ -145,16 +148,18 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
           return;
         }
       }
-      if (pathname === '/api/login' && method === 'POST') {
-        const address = request.socket.remoteAddress;
+      if (['/api/login', '/api/register'].includes(pathname) && method === 'POST') {
+        const address = pathname + ':' + request.socket.remoteAddress;
         const now = Date.now();
         const recent = loginAttempts.get(address);
         const attempt = recent?.until > now ? recent : { until: now + 60_000, count: 0 };
-        if (attempt.count >= 20) throw new Problem(429, 'Thử đăng nhập lại sau một phút.');
-        const body = await readJson(request);
+        if (attempt.count >= 20) throw new Problem(429, 'Thử lại sau một phút.');
         attempt.count++;
         loginAttempts.set(address, attempt);
-        const session = library.login(body.email, body.password);
+        const body = await readJson(request);
+        const result = pathname === '/api/register' ? await registration.submit(body) : { session: library.login(body.email, body.password) };
+        if (result.verification) return json({ verification: true }, 202);
+        const session = result.session;
         response.setHeader('Set-Cookie', cookie(session, 604800));
         return json(library.viewer(session));
       }
@@ -237,7 +242,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
   const server = makeServer(library, { secure: process.env.SECURE_COOKIE === '1',
-    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY, publicOrigin: process.env.PUBLIC_ORIGIN });
+    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY, publicOrigin: process.env.PUBLIC_ORIGIN,
+    schoolDomain: process.env.SCHOOL_EMAIL_DOMAIN });
   server.listen(port, host, () => console.log('Thư viện đang chạy tại http://' + host + ':' + port));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
     server.closeStreams();

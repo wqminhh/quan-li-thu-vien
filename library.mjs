@@ -64,7 +64,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     requireValue(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && name && password.length >= 10,
       'Nhập email hợp lệ, tên và mật khẩu ít nhất 10 ký tự.');
     const salt = randomBytes(16).toString('hex');
-    run('INSERT INTO users(email,name,student_code,role,password) VALUES(?,?,?,?,?)',
+    return run('INSERT INTO users(email,name,student_code,role,password) VALUES(?,?,?,?,?)',
       email, name, code, role, salt + ':' + digest(password, salt));
   }
 
@@ -122,15 +122,28 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     }
   });
 
+  function startSession(userId) {
+    const token = randomBytes(32).toString('hex');
+    run('INSERT INTO sessions VALUES(?,?,?)', token, userId, clock() + 7 * day);
+    return token;
+  }
+
+  function register(email, password) {
+    return transaction(() => {
+      requireValue(!get('SELECT id FROM users WHERE email=?', email), 'Email đã có tài khoản. Hãy chọn Đăng nhập.', 409);
+      const code = 'TV-' + randomBytes(6).toString('hex').toUpperCase();
+      const result = saveUser(email, email.split('@')[0], code, 'student', password);
+      return startSession(result.lastInsertRowid);
+    });
+  }
+
   function login(email, password) {
     const user = get('SELECT * FROM users WHERE email=? AND enabled=1', clean(email, 160).toLowerCase());
     const [salt, expected] = (user?.password || '0000000000000000:' + '0'.repeat(128)).split(':');
-    const computed = digest(clean(password, 256), salt);
+    const computed = digest(typeof password === 'string' && password.length <= 256 ? password : '', salt);
     requireValue(timingSafeEqual(Buffer.from(computed, 'hex'), Buffer.from(expected, 'hex')) && user,
       'Email hoặc mật khẩu không đúng.', 401);
-    const token = randomBytes(32).toString('hex');
-    run('INSERT INTO sessions VALUES(?,?,?)', token, user.id, clock() + 7 * day);
-    return token;
+    return startSession(user.id);
   }
 
   function viewer(token) {
@@ -547,7 +560,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     });
   }
 
-  return { db, demo, login, viewer, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
+  return { db, demo, login, register, viewer, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
     findStudent, seatQR, qrCheckIn, extras,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),

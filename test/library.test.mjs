@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createServer } from 'node:http';
 import { openLibrary } from '../library.mjs';
 import { makeServer } from '../server.mjs';
 
@@ -13,7 +14,7 @@ const end = time('10:00');
 const seed = 'ThuVien123!';
 const defaults = { starts: start, ends: end, seat_id: 'T1-A01' };
 
-async function fixture(t, { disk = false, legacy = false } = {}) {
+async function fixture(t, { disk = false, legacy = false, demo = true, serverOptions = {} } = {}) {
   const directory = disk ? mkdtempSync(join(tmpdir(), 'library-test-')) : null;
   const path = directory ? join(directory, 'test.sqlite') : ':memory:';
   if (legacy) {
@@ -33,8 +34,8 @@ async function fixture(t, { disk = false, legacy = false } = {}) {
     }
   }
   let now = start - 60_000;
-  const library = openLibrary(path, { demo: true, clock: () => now });
-  const server = makeServer(library, { sweepMs: 25 });
+  const library = openLibrary(path, { demo, clock: () => now });
+  const server = makeServer(library, { sweepMs: 25, ...serverOptions });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     server.closeStreams();
@@ -60,6 +61,50 @@ async function fixture(t, { disk = false, legacy = false } = {}) {
   const availability = async (seat, starts = start, ends = end) => (await api('/availability?starts=' + starts + '&ends=' + ends)).body.seats.find(item => item.id === seat);
   return { host, path, library, api, login, book, edit, admin, availability, at: hhmm => { now = time(hhmm); } };
 }
+
+test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăng nhập dùng được ngay', async t => {
+  const app = await fixture(t);
+  const body = { email: '  SINHVIEN3@thu-vien.example ', password: ' MatKhauMoi! ', role: 'admin', student_code: 'SV001' };
+  const submit = data => app.api('/register', { method: 'POST', body: data });
+  assert.equal((await submit({ ...body, password: '123' })).status, 400);
+  const results = await Promise.all([submit(body), submit(body)]);
+  assert.deepEqual(results.map(item => item.status).sort(), [200, 409]);
+  const user = results.find(item => item.status === 200);
+  assert.equal(user.body.email, 'sinhvien3@thu-vien.example');
+  assert.equal(user.body.role, 'student');
+  assert.match(user.body.student_code, /^TV-/);
+  assert.equal((await app.api('/catalog', { cookie: user.cookie })).body.viewer.id, user.body.id);
+  assert.equal((await app.api('/logout', { method: 'POST', cookie: user.cookie })).status, 200);
+  assert.equal((await app.api('/catalog', { cookie: user.cookie })).body.viewer, null);
+  assert.equal((await app.api('/login', { method: 'POST', body })).body.id, user.body.id);
+});
+
+test('tài khoản trường được cấp sau khi xác nhận mã gửi tới đúng miền', async t => {
+  const closed = await fixture(t, { demo: false });
+  const body = { email: 'an@school.example', password: 'MatKhau123!' };
+  assert.equal((await closed.api('/register', { method: 'POST', body })).status, 403);
+  let message;
+  const gateway = createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    message = JSON.parse(text);
+    res.end();
+  });
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => gateway.close(resolve)));
+  const app = await fixture(t, { demo: false, serverOptions: { schoolDomain: 'school.example',
+    mailGateway: 'http://127.0.0.1:' + gateway.address().port, mailKey: 'test-key' } });
+  const submit = data => app.api('/register', { method: 'POST', body: data });
+  assert.equal((await submit({ ...body, email: 'an@other.example' })).status, 400);
+  const started = await submit(body);
+  assert.equal(started.status, 202);
+  assert.equal(started.cookie, undefined);
+  assert.equal(message.to, body.email);
+  const code = message.text.match(/\b\d{6}\b/)[0];
+  assert.equal((await submit({ ...body, code: 'x' })).status, 400);
+  assert.equal((await submit({ ...body, code })).body.role, 'student');
+  assert.equal((await submit({ ...body, code })).status, 400);
+});
 
 test('hai sinh viên tranh cùng ghế, API giữ danh tính riêng và cho phép lượt liền nhau', async t => {
   const app = await fixture(t);

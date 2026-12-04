@@ -80,8 +80,8 @@ try {
   }
   async function login(page, key) {
     await page.click('#account');
+    await page.click('.auth-demo summary');
     await page.click('[data-demo="' + key + '"]');
-    await page.evaluate('document.querySelector(".modal form").requestSubmit()');
     await page.until('!document.querySelector("dialog").open && !document.querySelector("#account").textContent.includes("Đăng nhập")', 'đăng nhập');
   }
   const mobile = await tab(390, 844, true);
@@ -97,7 +97,30 @@ try {
   await wait(500);
   await staff.screenshot('one-floor-desktop.png');
   await mobile.screenshot('one-floor-mobile.png');
-  await login(mobile, 'sinhvien');
+  await mobile.click('#register');
+  await mobile.until('document.activeElement.name === "email"', 'ô email đăng ký');
+  await mobile.screenshot('register-mobile.png');
+  await mobile.click('.modal-close');
+  await mobile.click('[data-seat="T1-A03"]');
+  await mobile.click('#reserve');
+  await mobile.evaluate('document.querySelector("[name=email]").value = "ban_doc@thu-vien.example"');
+  await mobile.click('#switch-auth');
+  assert.equal(await mobile.evaluate('document.querySelector("[name=email]").value'), 'ban_doc@thu-vien.example');
+  await mobile.evaluate('document.querySelector("#auth-password").value = "DocSach12345"');
+  await mobile.click('#show-password');
+  assert.equal(await mobile.evaluate('document.querySelector("#auth-password").type'), 'text');
+  await mobile.click('.auth-form [type=submit]');
+  await mobile.until('document.querySelector("#modal-title")?.textContent === "Xác nhận đặt chỗ"', 'tiếp tục ghế đang chọn sau đăng ký');
+  assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:00 – 10:00/s);
+  await mobile.click('.modal-close');
+  await mobile.click('#account');
+  await mobile.click('.modal [type=submit]');
+  await mobile.until('!document.querySelector("#register").hidden', 'đăng xuất');
+  await mobile.click('#account');
+  await mobile.evaluate('document.querySelector("[name=email]").value = "ban_doc@thu-vien.example"');
+  await mobile.evaluate('document.querySelector("#auth-password").value = "DocSach12345"');
+  await mobile.click('.auth-form [type=submit]');
+  await mobile.until('!document.querySelector("dialog").open && document.querySelector("#account").textContent.includes("ban_doc")', 'đăng nhập lại');
   await mobile.click('[data-seat="T1-A03"]');
   assert.equal(await mobile.evaluate('document.querySelector("#detail h2").textContent'), 'T1-A03');
   assert.equal(await mobile.evaluate('!!document.querySelector("#detail img")'), false);

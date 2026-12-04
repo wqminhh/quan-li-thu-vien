@@ -88,6 +88,7 @@ function modalForm(callback) {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('[type="submit"]');
+    if (button.disabled) return;
     const error = form.querySelector('.error');
     button.disabled = true;
     error.textContent = '';
@@ -102,32 +103,73 @@ function modalForm(callback) {
   };
 }
 
-function signIn(after) {
-  const demo = state.catalog?.demo;
-  dialog('Đăng nhập thư viện', '<form><label>Email trường<input name="email" type="email" autocomplete="username" required></label>'
-    + '<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>'
-    + '<p class="error" role="alert"></p><button class="button" type="submit">Đăng nhập</button></form>'
-    + (demo ? '<p class="muted">Điền thông tin tài khoản thử</p><div class="demo-logins">'
+function signIn(after, mode = 'login', email = '') {
+  const signup = mode === 'register';
+  const config = state.catalog?.registration;
+  const action = signup ? 'Tạo tài khoản' : 'Đăng nhập';
+  const passwordAttrs = signup ? 'autocomplete="new-password" minlength="10" aria-describedby="password-hint"' : 'autocomplete="current-password"';
+  dialog(signup ? 'Đăng ký sinh viên' : 'Đăng nhập thư viện',
+    '<form class="auth-form"><label>Email trường<input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="160" required></label>'
+    + (signup && config.domain ? '<small>Dùng email có đuôi @' + esc(config.domain) + '.</small>' : '')
+    + '<label for="auth-password">Mật khẩu</label><div class="password-field"><input id="auth-password" name="password" type="password" maxlength="256" ' + passwordAttrs + ' required>'
+    + '<button type="button" id="show-password" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>'
+    + (signup ? '<small id="password-hint">Dùng ít nhất 10 ký tự.</small>' : '')
+    + '<p class="error" role="alert"></p><button class="button" type="submit">' + (signup && config.verify ? 'Gửi mã xác nhận' : action) + '</button></form>'
+    + (config?.enabled ? '<p class="auth-switch">' + (signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?')
+      + ' <button id="switch-auth" type="button">' + (signup ? 'Đăng nhập' : 'Đăng ký') + '</button></p>' : '')
+    + (!signup && state.catalog?.demo ? '<details class="auth-demo"><summary>Dùng tài khoản thử</summary><div class="demo-logins">'
       + [['sinhvien', 'Sinh viên'], ['sinhvien2', 'Sinh viên 2'], ['thuthu', 'Thủ thư'], ['admin', 'Quản trị']]
-        .map(([key, text]) => '<button class="button secondary" type="button" data-demo="' + key + '">' + text + '</button>').join('') + '</div>' : ''));
+        .map(([key, text]) => '<button class="button secondary" type="button" data-demo="' + key + '">' + text + '</button>').join('') + '</div></details>' : ''));
+  const form = $('.auth-form');
+  form.elements.email.value = email;
+  form.elements.email.focus();
+  if ($('#switch-auth')) $('#switch-auth').onclick = () => signIn(after, signup ? 'login' : 'register', form.elements.email.value);
+  $('#show-password').onclick = event => {
+    const show = form.elements.password.type === 'password';
+    form.elements.password.type = show ? 'text' : 'password';
+    event.currentTarget.textContent = show ? 'Ẩn' : 'Hiện';
+    event.currentTarget.setAttribute('aria-pressed', String(show));
+    event.currentTarget.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  };
   document.querySelectorAll('[data-demo]').forEach(button => button.onclick = () => {
-    $('.modal input[name=email]').value = button.dataset.demo + '@thu-vien.example';
-    $('.modal input[name=password]').value = 'ThuVien123!';
+    form.elements.email.value = button.dataset.demo + '@thu-vien.example';
+    form.elements.password.value = 'ThuVien123!';
+    form.requestSubmit();
   });
-  modalForm(async values => {
-    await api('/api/login', 'POST', Object.fromEntries(values));
-    modal.close();
+  async function finish(activeForm) {
+    const resume = modal.open && activeForm.isConnected;
+    if (resume) modal.close();
     await loadCatalog();
-    route();
-    toast('Đã đăng nhập.');
-    if (after) after();
+    await route();
+    toast(signup ? 'Đã tạo tài khoản sinh viên.' : 'Đã đăng nhập.');
+    if (resume && after) after();
+  }
+  modalForm(async values => {
+    const credentials = Object.fromEntries(values);
+    const result = await api('/api/' + mode, 'POST', credentials);
+    if (!result.verification) return finish(form);
+    if (!form.isConnected || !modal.open) return;
+    dialog('Xác nhận email', '<p>Nhập mã 6 chữ số đã gửi đến <strong>' + esc(credentials.email)
+      + '</strong>. Mã có hiệu lực trong 10 phút.</p><form class="auth-form"><label>Mã xác nhận<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>'
+      + '<p class="error" role="alert"></p><button class="button" type="submit">Xác nhận và đăng nhập</button></form>'
+      + '<p class="auth-switch"><button type="button" id="retry-auth">Đổi email hoặc yêu cầu mã mới</button></p>');
+    const verifyForm = $('.auth-form');
+    verifyForm.elements.code.focus();
+    $('#retry-auth').onclick = () => signIn(after, mode, credentials.email);
+    modalForm(async data => {
+      await api('/api/register', 'POST', { ...credentials, code: data.get('code') });
+      await finish(verifyForm);
+    });
   });
 }
 
+$('#register').onclick = () => signIn(null, 'register');
 $('#account').onclick = () => {
   const user = state.catalog?.viewer;
   if (!user) return signIn();
-  dialog(user.name, '<p class="muted">' + esc(user.email) + '</p><form><p class="error" role="alert"></p>'
+  dialog(user.name, '<p class="muted">' + esc(user.email) + '</p>'
+    + (user.student_code ? '<p>Mã tra cứu tại quầy <strong>' + esc(user.student_code) + '</strong></p>' : '')
+    + '<form><p class="error" role="alert"></p>'
     + '<button class="button secondary" type="submit">Đăng xuất</button></form>');
   modalForm(async () => {
     await api('/api/logout', 'POST');
@@ -179,6 +221,7 @@ async function loadCatalog() {
   $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('#account').innerHTML = icon('user') + esc(catalog.viewer?.name || 'Đăng nhập');
+  $('#register').hidden = Boolean(catalog.viewer) || !catalog.registration?.enabled;
   const today = zoneDate(catalog.now);
   const hours = opening(today);
   $('#sidebar-hours').textContent = hours ? clockLabel(hours.opens) + ' – ' + clockLabel(hours.closes) + ' hôm nay' : 'Hôm nay thư viện đóng cửa';
@@ -389,10 +432,17 @@ function renderDetail(seat) {
 
 function confirmBooking(seat) {
   if (state.loading || !state.last) return;
-  if (!state.catalog.viewer) return signIn(() => {
-    const current = state.seats.find(item => item.id === seat.id);
-    if (current?.status === 'free') confirmBooking(current);
-  });
+  if (!state.catalog.viewer) {
+    const { starts, ends } = state.last;
+    return signIn(() => {
+      const current = state.seats.find(item => item.id === seat.id);
+      if (current?.status === 'free' && state.last?.starts === starts && state.last.ends === ends && !state.loading) {
+        confirmBooking(current);
+      } else {
+        toast('Khung giờ hoặc tình trạng ghế đã thay đổi. Vui lòng chọn lại trên sơ đồ.', true);
+      }
+    });
+  }
   const times = slot();
   if (!times || !state.last) return;
   const walking = state.walking;
@@ -598,10 +648,11 @@ function route() {
   } else if (page === 'quan-tri') {
     void showAdmin(other, state.catalog, { api, toast, esc, clockLabel, checked, selectedIf, time, dateLabel, loadCatalog });
   }
-  void refreshAvailability();
+  const availabilityReady = refreshAvailability();
   void refreshAgenda();
   void refreshPersonal();
   if (qr) showCheckIn(qr[1]);
+  return availabilityReady;
 }
 
 function showCheckIn(token) {

@@ -38,7 +38,9 @@ Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Lần đầu chạy, máy c
 | Thủ thư | `thuthu@thu-vien.example` | |
 | Quản trị viên | `admin@thu-vien.example` | |
 
-Mật khẩu mẫu là `ThuVien123!`. Hộp đăng nhập có nút điền nhanh tài khoản khi bật chế độ demo.
+Mật khẩu mẫu là `ThuVien123!`. Trong hộp **Đăng nhập**, mở **Dùng tài khoản thử** và chọn vai trò để vào ngay.
+
+Sinh viên mới bấm **Đăng ký**, nhập email và mật khẩu từ 10 ký tự. Bản demo tạo tài khoản và đăng nhập ngay. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất. Bấm tên tài khoản ở đầu trang để xem mã tra cứu tại quầy hoặc đăng xuất.
 
 ## Sử dụng
 
@@ -56,7 +58,7 @@ Mật khẩu mẫu là `ThuVien123!`. Hộp đăng nhập có nút điền nhanh
 Khi nâng cấp từ bản hai tầng, hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh minh họa demo được gỡ khỏi sơ đồ; ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
 
 - Dùng một tiến trình máy chủ chạy liên tục với thư mục `DATA_DIR` trên ổ lưu trữ bền vững. Máy chủ xử lý hết hạn lượt, hàng chờ và thông báo khi trình duyệt đóng. Các trình duyệt nhận thông báo thay đổi qua SSE và tải lại dữ liệu sau khi kết nối lại. Nếu chạy sau reverse proxy, đặt `SECURE_COOKIE=1`, dùng HTTPS và tắt buffering tại `/api/events`.
-- Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Tài khoản trường hiện dùng email và mật khẩu do quản trị viên cấp. Khi có thông tin SSO của trường, tích hợp ở lớp đăng nhập trong `server.mjs` và ánh xạ danh tính đến bảng `users`.
+- Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Để mở tự đăng ký, cấu hình `SCHOOL_EMAIL_DOMAIN` (tên miền sau @), `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, rồi khởi động lại. Sinh viên xác nhận mã 6 chữ số gửi về hộp thư trường trước khi được cấp phiên. Mã dùng một lần, hết hạn sau 10 phút hoặc khi khởi động lại máy chủ. Khi chưa cấu hình, dùng tài khoản do quản trị viên cấp. Quyền nhân viên do quản trị viên cấp. Tích hợp SSO sau khi trường cung cấp dịch vụ.
 - Thông báo trong ứng dụng hoạt động với cấu hình mặc định. Để gửi email, cấu hình `MAIL_GATEWAY` với URL HTTPS của cổng email trường và `MAIL_GATEWAY_KEY`. Cổng nhận POST JSON `{ "to", "subject", "text" }` với Bearer token và tiêu đề `Idempotency-Key`. Tài khoản demo không nhận email.
 - SQLite lưu lịch đặt, lượt trực tiếp, khoảng tạm ngưng, ảnh và nhật ký. Ràng buộc ở bảng `bookings` từ chối các khoảng giao nhau theo ghế và tài khoản. Có thể sao lưu cơ sở dữ liệu bằng công cụ backup SQLite hoặc đặt lịch dừng máy chủ trước khi sao chép tệp dữ liệu.
 
