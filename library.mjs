@@ -63,6 +63,10 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   function saveUser(email, name, code, role, password) {
     requireValue(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && name && password.length >= 10,
       'Nhập email hợp lệ, tên và mật khẩu ít nhất 10 ký tự.');
+    return insertUser(email, name, code, role, password);
+  }
+
+  function insertUser(email, name, code, role, password) {
     const salt = randomBytes(16).toString('hex');
     return run('INSERT INTO users(email,name,student_code,role,password) VALUES(?,?,?,?,?)',
       email, name, code, role, salt + ':' + digest(password, salt));
@@ -132,7 +136,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     return transaction(() => {
       requireValue(!get('SELECT id FROM users WHERE email=?', email), 'Email đã có tài khoản. Hãy chọn Đăng nhập.', 409);
       const code = 'TV-' + randomBytes(6).toString('hex').toUpperCase();
-      const result = saveUser(email, email.split('@')[0], code, 'student', password);
+      const result = insertUser(email, email.split('@')[0], code, 'student', password);
       return startSession(result.lastInsertRowid);
     });
   }

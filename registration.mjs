@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { Problem } from './library.mjs';
 
-export function studentRegistration(library, { schoolDomain, mailGateway, mailKey }) {
-  const domain = schoolDomain?.trim().toLowerCase();
-  const verify = Boolean(domain && mailGateway && mailKey);
+export function studentRegistration(library, { mailGateway, mailKey }) {
+  const domain = 'st.vju.ac.vn';
+  const verify = Boolean(mailGateway && mailKey);
   const enabled = verify || library.demo;
   const pending = new Map();
 
@@ -11,10 +11,9 @@ export function studentRegistration(library, { schoolDomain, mailGateway, mailKe
     if (!enabled) throw new Problem(403, 'Liên hệ thủ thư để được cấp tài khoản.');
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (email.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Problem(400, 'Nhập địa chỉ email hợp lệ.');
-    if (domain && email.split('@')[1] !== domain) throw new Problem(400, 'Dùng địa chỉ email trường có đuôi @' + domain + '.');
-    if (typeof body.password !== 'string' || body.password.length < 10 || body.password.length > 256) {
-      throw new Problem(400, 'Dùng mật khẩu từ 10 đến 256 ký tự.');
-    }
+    if (email.split('@')[1] !== domain) throw new Problem(400, 'Dùng email sinh viên có đuôi @' + domain + '.');
+    if (typeof body.password !== 'string' || !/^[0-9]{8}$/.test(body.password)) throw new Problem(400, 'Mật khẩu phải gồm đúng 8 chữ số.');
+    if (body.confirmPassword !== body.password) throw new Problem(400, 'Mật khẩu nhập lại chưa khớp.');
     if (!verify) return { session: library.register(email, body.password) };
 
     const now = Date.now();
@@ -47,5 +46,5 @@ export function studentRegistration(library, { schoolDomain, mailGateway, mailKe
   function expire(now) {
     for (const [email, entry] of pending) if (entry.expires <= now) pending.delete(email);
   }
-  return { config: { enabled, domain: domain || null, verify }, submit, expire };
+  return { config: { enabled, domain, verify }, submit, expire };
 }

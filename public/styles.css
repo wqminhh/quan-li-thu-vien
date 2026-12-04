@@ -36,7 +36,6 @@ svg{display:block;width:19px;height:19px;flex:none}
 .header-actions{gap:18px}
 .connection{font-size:12px;color:var(--muted);white-space:nowrap;gap:6px}
 .connection i{width:7px;height:7px;border-radius:50%;background:#c28222}
-.connection.online i{background:#2b8e69;box-shadow:0 0 0 3px #e1f2ea}
 .main{padding:24px 30px 42px;max-width:1510px;margin:auto}
 .hero-copy{padding:3px 0 4px}
 .hero h1{font-size:clamp(28px,3.5vw,49px);letter-spacing:-.048em;line-height:1.12;margin:0 0 8px}

@@ -64,13 +64,21 @@ async function fixture(t, { disk = false, legacy = false, demo = true, serverOpt
 
 test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăng nhập dùng được ngay', async t => {
   const app = await fixture(t);
-  const body = { email: '  SINHVIEN3@thu-vien.example ', password: ' MatKhauMoi! ', role: 'admin', student_code: 'SV001' };
+  const body = { email: '  SINHVIEN3@ST.VJU.AC.VN ', password: '01234567', confirmPassword: '01234567', role: 'admin', student_code: 'SV001' };
   const submit = data => app.api('/register', { method: 'POST', body: data });
-  assert.equal((await submit({ ...body, password: '123' })).status, 400);
+  for (const password of ['1234567', '123456789', '1234567a', '12345678 ', 12345678]) {
+    assert.equal((await submit({ ...body, password, confirmPassword: password })).status, 400);
+  }
+  for (const email of ['ban@vju.ac.vn', 'ban@st.vju.ac.vn.example', 'ban@sub.st.vju.ac.vn']) {
+    assert.equal((await submit({ ...body, email })).status, 400);
+  }
+  for (const confirmPassword of [undefined, '11234567']) {
+    assert.equal((await submit({ ...body, confirmPassword })).status, 400);
+  }
   const results = await Promise.all([submit(body), submit(body)]);
   assert.deepEqual(results.map(item => item.status).sort(), [200, 409]);
   const user = results.find(item => item.status === 200);
-  assert.equal(user.body.email, 'sinhvien3@thu-vien.example');
+  assert.equal(user.body.email, 'sinhvien3@st.vju.ac.vn');
   assert.equal(user.body.role, 'student');
   assert.match(user.body.student_code, /^TV-/);
   assert.equal((await app.api('/catalog', { cookie: user.cookie })).body.viewer.id, user.body.id);
@@ -81,7 +89,7 @@ test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăn
 
 test('tài khoản trường được cấp sau khi xác nhận mã gửi tới đúng miền', async t => {
   const closed = await fixture(t, { demo: false });
-  const body = { email: 'an@school.example', password: 'MatKhau123!' };
+  const body = { email: 'an@st.vju.ac.vn', password: '02345678', confirmPassword: '02345678' };
   assert.equal((await closed.api('/register', { method: 'POST', body })).status, 403);
   let message;
   const gateway = createServer(async (req, res) => {
@@ -92,7 +100,7 @@ test('tài khoản trường được cấp sau khi xác nhận mã gửi tới 
   });
   await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => gateway.close(resolve)));
-  const app = await fixture(t, { demo: false, serverOptions: { schoolDomain: 'school.example',
+  const app = await fixture(t, { demo: false, serverOptions: {
     mailGateway: 'http://127.0.0.1:' + gateway.address().port, mailKey: 'test-key' } });
   const submit = data => app.api('/register', { method: 'POST', body: data });
   assert.equal((await submit({ ...body, email: 'an@other.example' })).status, 400);

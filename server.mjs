@@ -40,10 +40,10 @@ async function readJson(request) {
   }
 }
 
-export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey, publicOrigin, schoolDomain } = {}) {
+export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey, publicOrigin } = {}) {
   const streams = new Set();
   const loginAttempts = new Map();
-  const registration = studentRegistration(library, { schoolDomain, mailGateway, mailKey });
+  const registration = studentRegistration(library, { mailGateway, mailKey });
   let revision = library.revision();
   let lastHeartbeat = Date.now();
   let lastMail = 0;
@@ -242,8 +242,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
   const server = makeServer(library, { secure: process.env.SECURE_COOKIE === '1',
-    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY, publicOrigin: process.env.PUBLIC_ORIGIN,
-    schoolDomain: process.env.SCHOOL_EMAIL_DOMAIN });
+    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY, publicOrigin: process.env.PUBLIC_ORIGIN });
   server.listen(port, host, () => console.log('Thư viện đang chạy tại http://' + host + ':' + port));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
     server.closeStreams();
