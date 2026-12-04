@@ -31,9 +31,7 @@
     <main id="main" class="main">
       <div id="booking-page">
         <section class="hero" aria-labelledby="booking-title" data-enter>
-          <div class="hero-image" role="img" aria-label="Ảnh minh họa khu đọc sách với bàn gỗ và cửa sổ"></div>
-          <span class="hero-credit">Ảnh minh họa</span>
-          <div class="hero-copy"><span class="hero-eyebrow"><span data-icon="book"></span> KHÔNG GIAN HỌC TẬP</span><h1 id="booking-title">Đặt chỗ ngồi<br>tại thư viện</h1><p>Chọn khung giờ, xem ảnh và giữ chỗ cho buổi học tiếp theo.</p></div>
+          <div class="hero-copy"><h1 id="booking-title">Đặt chỗ ngồi tại thư viện</h1><p>Chọn khung giờ rồi chọn chỗ trực tiếp trên sơ đồ.</p></div>
         </section>
         <section class="filter-panel panel" aria-label="Khung giờ đặt chỗ">
           <div class="filter-heading"><span class="filter-icon" data-icon="calendar"></span><div><h2>Thời gian sử dụng</h2><p>Chọn khung giờ bạn muốn giữ chỗ</p></div></div>
@@ -51,7 +49,7 @@
         <div class="booking-layout">
           <section class="map-panel panel" aria-labelledby="map-title">
             <div class="map-title"><div><h2 id="map-title">Sơ đồ chỗ ngồi</h2><p id="map-period">Đang tải khung giờ…</p></div><div class="view-toggle" aria-label="Cách hiển thị"><button id="map-mode" class="active" type="button" aria-label="Sơ đồ" aria-pressed="true" data-icon="grid"></button><button id="list-mode" type="button" aria-label="Danh sách" aria-pressed="false" data-icon="list"></button></div></div>
-            <div class="map-controls"><div id="floors" class="floors" aria-label="Chọn tầng"></div><label class="zone-select"><span class="visually-hidden">Khu vực</span><select id="zone"></select></label></div>
+            <div class="map-controls"><span id="floor-label" class="floor-label"></span><label class="zone-select"><span class="visually-hidden">Khu vực</span><select id="zone"></select></label></div>
             <div class="amenity-filters" aria-label="Tiện ích"><label><input type="checkbox" value="outlet"><span data-icon="bolt"></span> Ổ cắm</label><label><input type="checkbox" value="window"><span data-icon="sun"></span> Gần cửa sổ</label><label><input type="checkbox" value="accessible"><span data-icon="access"></span> Dễ tiếp cận</label></div>
             <div id="map-content" class="map-content" aria-busy="true"></div>
             <div id="legend" class="legend"></div>

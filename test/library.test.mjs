@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,9 +13,25 @@ const end = time('10:00');
 const seed = 'ThuVien123!';
 const defaults = { starts: start, ends: end, seat_id: 'T1-A01' };
 
-async function fixture(t, { disk = false } = {}) {
+async function fixture(t, { disk = false, legacy = false } = {}) {
   const directory = disk ? mkdtempSync(join(tmpdir(), 'library-test-')) : null;
   const path = directory ? join(directory, 'test.sqlite') : ':memory:';
+  if (legacy) {
+    const previous = new DatabaseSync(path);
+    try {
+      const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+        .replace('UNIQUE(zone_id,x,y)', 'CHECK(published = 0 OR photo IS NOT NULL), UNIQUE(zone_id,x,y)');
+      previous.exec(schema);
+      previous.exec(`INSERT INTO floors VALUES(1,'Tầng 1'),(2,'Tầng 2');
+        INSERT INTO zones VALUES(1,1,'Khu yên tĩnh','quiet','/library.png'),(3,2,'Khu yên tĩnh','quiet','/library.png');
+        INSERT INTO seats VALUES('T1-A01',1,0,0,1,1,1,'/library.png',1),
+          ('T1-A02',1,1,0,1,1,0,'/media/real-photo',1),('T2-A01',3,0,0,0,0,0,'/library.png',1);`);
+      previous.prepare("INSERT INTO bookings(seat_id,guest,kind,status,starts,ends,created) VALUES('T2-A01','Khách thử','walkin','completed',?,?,?)")
+        .run(time('08:00'), time('08:30'), time('08:00'));
+    } finally {
+      previous.close();
+    }
+  }
   let now = start - 60_000;
   const library = openLibrary(path, { demo: true, clock: () => now });
   const server = makeServer(library, { sweepMs: 25 });
@@ -242,4 +258,27 @@ test('giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang
   assert.ok(halfHour.slots.includes(time('20:30')));
   assert.equal((await app.admin(admin, 'holiday', { date: '2026-12-07', name: 'Nghỉ thử' })).status, 200);
   assert.deepEqual((await app.availability(defaults.seat_id)).slots, []);
+});
+
+test('dữ liệu mới chỉ có một tầng và dữ liệu cũ giữ lịch sử khi bỏ ảnh minh họa', async t => {
+  const fresh = await fixture(t);
+  assert.equal(fresh.library.catalog().floors.length, 1);
+  const freshSeats = fresh.library.available({ starts: start, ends: end }).seats;
+  assert.equal(freshSeats.length, 25);
+  assert.ok(freshSeats.every(seat => seat.floor_id === 1 && seat.photo === null));
+  assert.equal((await fetch(fresh.host + '/library.png')).status, 404);
+
+  const old = await fixture(t, { disk: true, legacy: true });
+  const [student, staff, admin] = await Promise.all(['sinhvien','thuthu','admin'].map(old.login));
+  assert.deepEqual(old.library.catalog().floors.map(floor => floor.id), [1]);
+  assert.equal(old.library.catalog().zones[0].photo, null);
+  assert.equal((await old.availability('T1-A01')).photo, null);
+  assert.equal((await old.availability('T1-A02')).photo, '/media/real-photo');
+  assert.equal(await old.availability('T2-A01'), undefined);
+  assert.equal((await old.book(student, { ...defaults, seat_id: 'T2-A01' })).status, 404);
+  assert.equal((await old.admin(admin, 'floor', { name: 'Tầng mới' })).status, 400);
+  const staffSchedule = await old.api('/bookings?date=2026-12-07', { cookie: staff });
+  assert.ok(staffSchedule.body.some(booking => booking.seat_id === 'T2-A01' && booking.status === 'completed'));
+  assert.equal((await old.book(student)).status, 201);
+  assert.deepEqual(old.library.db.prepare('PRAGMA foreign_key_check').all(), []);
 });

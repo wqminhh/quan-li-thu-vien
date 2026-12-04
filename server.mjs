@@ -11,7 +11,6 @@ const assets = new Map([
   ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
   ['/tools.js', ['tools.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
-  ['/library.png', ['library.png', 'image/png']]
 ]);
 
 async function readBody(request, limit) {

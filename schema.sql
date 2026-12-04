@@ -27,7 +27,6 @@ CREATE TABLE IF NOT EXISTS seats (
   y INTEGER NOT NULL CHECK(y BETWEEN 0 AND 11),
   outlet INTEGER NOT NULL, window INTEGER NOT NULL, accessible INTEGER NOT NULL,
   photo TEXT, published INTEGER NOT NULL DEFAULT 0,
-  CHECK(published = 0 OR photo IS NOT NULL),
   UNIQUE(zone_id,x,y)
 );
 CREATE TABLE IF NOT EXISTS photos (

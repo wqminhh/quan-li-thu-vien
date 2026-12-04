@@ -1,6 +1,6 @@
 # Thư viện trường
 
-Ứng dụng tiếng Việt để xem ảnh và sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Dữ liệu mẫu có hai tầng, bốn khu, 48 ghế và hai phòng học nhóm. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
+Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Dữ liệu mẫu có một tầng, hai khu, 24 ghế và một phòng học nhóm. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
 Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
 
@@ -42,16 +42,18 @@ Mật khẩu mẫu là `ThuVien123!`. Hộp đăng nhập có nút điền nhanh
 
 ## Sử dụng
 
-- **Sinh viên** chọn ngày, giờ, thời lượng, tầng và khu vực. Chọn một ghế để xem ảnh, tiện ích và các giờ còn trống. Sau khi xác nhận, vào **Chỗ của tôi** để hủy, gia hạn, trả chỗ sớm, đọc thông báo hoặc xác nhận chỗ từ danh sách chờ.
+- **Sinh viên** chọn ngày, giờ, thời lượng và khu vực, rồi chọn ghế trong sơ đồ theo dãy hoặc chế độ danh sách. Chi tiết hiển thị tiện ích, giờ trống và ảnh thật nếu đã được tải. Sau khi xác nhận, vào **Chỗ của tôi** để hủy, gia hạn, trả chỗ sớm, đọc thông báo hoặc xác nhận chỗ từ danh sách chờ.
 - **Thủ thư** mở **Điều phối → Xếp chỗ trực tiếp**, chọn thời lượng, tra cứu sinh viên bằng mã hoặc tạo lượt khách nếu đã bật tùy chọn. Phần **Lịch sử dụng** có nút check-in khi đến giờ, gia hạn, chuyển chỗ, trả sớm và hủy. Thao tác chuyển chỗ được lưu cùng lúc trong một giao dịch. Nếu chỗ mới bận, lượt cũ được giữ nguyên.
-- **Quản trị viên** mở **Quản trị** để thiết lập tầng, khu vực, tài khoản, giờ mở cửa, ngày nghỉ và giới hạn đặt chỗ. Mặc định mở 08:00–21:00 từ thứ hai đến thứ sáu và 08:00–18:00 cuối tuần. Mỗi lượt mặc định từ 30 phút đến 4 giờ, theo bước 30 phút, đặt trước tối đa 7 ngày. Lượt chưa check-in được giải phóng sau 15 phút. Thay đổi giờ mở cửa áp dụng khi kiểm tra các yêu cầu tiếp theo. Thủ thư có thể xem và xử lý các lượt đã có trong lịch điều phối.
-- **Ảnh thật** vào **Quản trị → Chỗ ngồi và ảnh**, chọn mã chỗ, tải ảnh và kiểm tra cột, hàng. Ảnh demo có nhãn “Ảnh minh họa”. Chỗ mới cần tải ảnh trước khi bật **Đưa vào phục vụ**. Ảnh chấp nhận JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tổng quan cập nhật tại **Khu vực và ảnh**.
+- **Quản trị viên** mở **Quản trị** để thiết lập khu vực, tài khoản, giờ mở cửa, ngày nghỉ và giới hạn đặt chỗ. Mặc định mở 08:00–21:00 từ thứ hai đến thứ sáu và 08:00–18:00 cuối tuần. Mỗi lượt mặc định từ 30 phút đến 4 giờ, theo bước 30 phút, đặt trước tối đa 7 ngày. Lượt chưa check-in được giải phóng sau 15 phút. Thay đổi giờ mở cửa áp dụng khi kiểm tra các yêu cầu tiếp theo. Thủ thư có thể xem và xử lý các lượt đã có trong lịch điều phối.
+- **Ảnh thật** vào **Quản trị → Chỗ ngồi và ảnh**, chọn mã chỗ, tải ảnh và kiểm tra cột, hàng. Chỗ mới cần tải ảnh trước khi bật **Đưa vào phục vụ**. Ảnh chấp nhận JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tổng quan cập nhật tại **Khu vực và ảnh**.
 - **Phòng nhóm** được tạo trong **Chỗ ngồi và ảnh** bằng cách chọn khu học nhóm và đặt sức chứa từ 2 đến 50. Khi đặt phòng cần nhập số người.
 - **Check-in QR** chọn chỗ đang phục vụ trong **Quản trị**, tải mã QR và in tại chỗ. Trước khi in, đặt `PUBLIC_ORIGIN` thành địa chỉ web mà điện thoại truy cập được. Sinh viên quét bằng camera, đăng nhập và xác nhận trong thời gian check-in. Mã in cố định xác minh đúng chỗ, tài khoản và khung giờ. Thủ thư vẫn có thể xác nhận tại quầy.
 - **Danh sách chờ** hiện khi khu vực hết ghế trống trong khung đã chọn. Hệ thống mời theo thứ tự đăng ký và giữ chỗ tối đa 5 phút hoặc đến giờ bắt đầu nếu sớm hơn. Lượt chờ dành cho ghế cá nhân. Khi chỗ mình thích đã kín, trang đưa ra các chỗ tương tự còn trống trong khu vực.
 - **Sự cố và báo cáo** nằm ở cuối trang điều phối. Thủ thư có thể lên lịch tạm ngưng từ báo cáo sự cố và xuất thống kê CSV theo ngày, tầng, khu vực và giờ. Tỷ lệ sử dụng dùng số phút có check-in chia cho công suất theo cấu hình chỗ và giờ mở cửa hiện tại, có trừ thời gian tạm ngưng. Báo cáo lịch sử phản ánh cấu hình hiện tại khi quản trị đổi số ghế hoặc giờ mở cửa.
 
 ## Cấu hình triển khai
+
+Khi nâng cấp từ bản hai tầng, hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh minh họa demo được gỡ khỏi sơ đồ; ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
 
 - Dùng một tiến trình máy chủ chạy liên tục với thư mục `DATA_DIR` trên ổ lưu trữ bền vững. Máy chủ xử lý hết hạn lượt, hàng chờ và thông báo khi trình duyệt đóng. Các trình duyệt nhận thông báo thay đổi qua SSE và tải lại dữ liệu sau khi kết nối lại. Nếu chạy sau reverse proxy, đặt `SECURE_COOKIE=1`, dùng HTTPS và tắt buffering tại `/api/events`.
 - Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Tài khoản trường hiện dùng email và mật khẩu do quản trị viên cấp. Khi có thông tin SSO của trường, tích hợp ở lớp đăng nhập trong `server.mjs` và ánh xạ danh tính đến bảng `users`.

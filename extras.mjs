@@ -5,7 +5,8 @@ const dayStart = date => Date.parse(date + 'T00:00:00+07:00');
 const formatter = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 const busy = "status IN ('reserved','active','blocked')";
 
-export function addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate, enforceSlot, opening, settings }) {
+export function addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
+  enforceSlot, opening, settings, floorId, liveSeat }) {
   function notify(user, key, title, detail) {
     if (!user) return;
     const result = run('INSERT OR IGNORE INTO notifications(user_id,event_key,title,detail,created) VALUES(?,?,?,?,?)',
@@ -34,7 +35,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
       const result = run("UPDATE waitlist SET state='expired' WHERE state='waiting' AND starts<=?", now);
       if (result.changes) change();
       for (const item of all(`SELECT w.* FROM waitlist w JOIN users u ON u.id=w.user_id AND u.enabled=1
-        WHERE w.state='waiting' AND w.starts>? ORDER BY w.id`, now)) {
+        JOIN zones z ON z.id=w.zone_id WHERE w.state='waiting' AND w.starts>? AND z.floor_id=? ORDER BY w.id`, now, floorId())) {
         try {
           enforceSlot(item.starts, item.ends, now, 'online');
         } catch {
@@ -72,11 +73,11 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     requireValue(user, 'Đăng nhập để xem thông tin cá nhân.', 401);
     return {
       favorites: all(`SELECT f.seat_id,s.zone_id,z.floor_id FROM favorites f JOIN seats s ON s.id=f.seat_id
-        JOIN zones z ON z.id=s.zone_id WHERE f.user_id=? AND s.published=1 ORDER BY f.seat_id`, user.id),
+        JOIN zones z ON z.id=s.zone_id WHERE f.user_id=? AND s.published=1 AND z.floor_id=? ORDER BY f.seat_id`, user.id, floorId()),
       notifications: all('SELECT id,title,detail,created,seen FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 60', user.id),
       waitlist: all(`SELECT w.id,w.starts,w.ends,w.state,w.hold_until,z.name,b.seat_id FROM waitlist w
         JOIN zones z ON z.id=w.zone_id LEFT JOIN bookings b ON b.id=w.booking_id
-        WHERE w.user_id=? AND w.state IN ('waiting','offered') ORDER BY w.starts`, user.id)
+        WHERE w.user_id=? AND (w.state='offered' OR (w.state='waiting' AND z.floor_id=?)) ORDER BY w.starts`, user.id, floorId())
     };
   }
 
@@ -86,7 +87,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
       const now = clock();
       switch (action) {
         case 'favorite':
-          requireValue(get('SELECT id FROM seats WHERE id=? AND published=1', clean(body.seat_id)), 'Chỗ không tồn tại.', 404);
+          requireValue(liveSeat(clean(body.seat_id)), 'Chỗ không tồn tại.', 404);
           if (body.remove) run('DELETE FROM favorites WHERE user_id=? AND seat_id=?', user.id, body.seat_id);
           else run('INSERT OR IGNORE INTO favorites VALUES(?,?)', user.id, body.seat_id);
           break;
@@ -95,7 +96,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
           break;
         case 'wait': {
           enforceSlot(body.starts, body.ends, now, 'online');
-          requireValue(get('SELECT id FROM zones WHERE id=?', body.zone_id ?? 0), 'Khu vực không tồn tại.', 404);
+          requireValue(get('SELECT id FROM zones WHERE id=? AND floor_id=?', body.zone_id ?? 0, floorId()), 'Khu vực không tồn tại.', 404);
           run("INSERT INTO waitlist(user_id,zone_id,starts,ends,state) VALUES(?,?,?,?,'waiting')", user.id, body.zone_id, body.starts, body.ends);
           break;
         }
@@ -119,7 +120,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         case 'issue': {
           const detail = clean(body.detail, 500);
           requireValue(['seat','outlet','photo'].includes(body.category) && detail, 'Chọn lý do và mô tả sự cố.');
-          requireValue(get('SELECT id FROM seats WHERE id=? AND published=1', clean(body.seat_id)), 'Chỗ không tồn tại.', 404);
+          requireValue(liveSeat(clean(body.seat_id)), 'Chỗ không tồn tại.', 404);
           run('INSERT INTO issues(user_id,seat_id,category,detail,created) VALUES(?,?,?,?,?)', user.id, body.seat_id, body.category, detail, now);
           break;
         }
@@ -146,7 +147,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     const first = dayStart(from);
     const last = dayStart(to) + day;
     const zones = all(`SELECT z.id,z.name,f.name AS floor, COUNT(s.id) AS seats FROM zones z
-      JOIN floors f ON f.id=z.floor_id LEFT JOIN seats s ON s.zone_id=z.id AND s.published=1 GROUP BY z.id`);
+      JOIN floors f ON f.id=z.floor_id LEFT JOIN seats s ON s.zone_id=z.id AND s.published=1
+      WHERE z.floor_id=? GROUP BY z.id`, floorId());
     const records = all(`SELECT b.starts,b.ends,b.status,b.kind,b.first_start,s.zone_id,v.entered, s.published FROM bookings b
       JOIN seats s ON s.id=b.seat_id LEFT JOIN visits v ON v.booking_id=b.id WHERE b.starts<? AND b.ends>?
       AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state<>'accepted')`, last, first);

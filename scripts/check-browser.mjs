@@ -88,10 +88,19 @@ try {
   const staff = await tab(1440, 900, false);
   assert.equal(await mobile.evaluate('document.documentElement.scrollWidth'), 390);
   assert.equal(await staff.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), true);
+  assert.equal(await mobile.evaluate('document.querySelector("#floor-label").textContent.trim()'), 'Tầng 1');
+  assert.equal(await mobile.evaluate('document.querySelectorAll(".plan-zone").length'), 2);
+  assert.equal(await staff.evaluate('document.querySelectorAll(".floor-grid [data-seat]").length'), 24);
+  assert.equal(await mobile.evaluate('document.querySelectorAll("img").length'), 0);
+  assert.equal(await mobile.evaluate('document.querySelector(".plan-scroll").scrollWidth === document.querySelector(".plan-scroll").clientWidth'), true);
+  assert.equal(await mobile.evaluate('document.querySelector(".hero-credit,.hero-image")'), null);
   await wait(500);
+  await staff.screenshot('one-floor-desktop.png');
+  await mobile.screenshot('one-floor-mobile.png');
   await login(mobile, 'sinhvien');
   await mobile.click('[data-seat="T1-A03"]');
-  assert.match(await mobile.evaluate('document.querySelector("#detail img").alt'), /T1-A03/);
+  assert.equal(await mobile.evaluate('document.querySelector("#detail h2").textContent'), 'T1-A03');
+  assert.equal(await mobile.evaluate('!!document.querySelector("#detail img")'), false);
   await mobile.until('!document.querySelector("#reserve").disabled', 'bản đồ 60 phút');
   const early = String(Date.parse('2026-12-07T09:00:00+07:00'));
   const halfHour = String(Date.parse('2026-12-07T09:30:00+07:00'));
@@ -150,6 +159,7 @@ try {
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
   console.log(mode);
+  console.log('Sơ đồ một tầng, hai khu, 24 ghế theo hàng và giao diện không có ảnh minh họa đều đạt.');
   console.log('Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.');
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
 } finally {

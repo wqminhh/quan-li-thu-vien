@@ -40,7 +40,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const badge = status => '<span class="badge ' + stateClass(status) + '">' + labels[status] + '</span>';
 const modal = $('#dialog');
-const state = { catalog: null, floor: null, zone: null, seat: null, seats: [], last: null, page: '', view: 'map',
+const state = { catalog: null, zone: 0, seat: null, seats: [], last: null, page: '', view: 'map',
   walking: false, loading: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
 let toastTimer;
 let refreshTimer;
@@ -176,7 +176,6 @@ function populateTime() {
 async function loadCatalog() {
   const catalog = await api('/api/catalog');
   state.catalog = catalog;
-  state.floor = catalog.floors.some(item => item.id === state.floor) ? state.floor : catalog.floors[0]?.id;
   $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('#account').innerHTML = icon('user') + esc(catalog.viewer?.name || 'Đăng nhập');
@@ -208,15 +207,14 @@ async function loadCatalog() {
 }
 
 function populateAreas() {
-  const zones = state.catalog.zones.filter(item => item.floor_id === state.floor);
-  if (!zones.some(item => item.id === state.zone)) {
-    state.zone = zones[0]?.id;
+  const { zones, floors } = state.catalog;
+  if (state.zone && !zones.some(item => item.id === state.zone)) {
+    state.zone = 0;
     state.seat = null;
   }
-  $('#floors').innerHTML = state.catalog.floors.map(floor => '<button type="button" data-floor="' + floor.id
-    + '" aria-pressed="' + (floor.id === state.floor) + '">' + esc(floor.name) + '</button>').join('');
-  $('#zone').innerHTML = zones.length ? zones.map(zone => '<option value="' + zone.id + '"' + selectedIf(zone.id === state.zone)
-    + '>' + esc(zone.name) + '</option>').join('') : '<option value="">Chưa có khu vực</option>';
+  $('#floor-label').innerHTML = icon('map') + esc(floors[0]?.name || 'Thư viện');
+  $('#zone').innerHTML = '<option value="0">Tất cả khu vực</option>' + zones.map(zone => '<option value="' + zone.id + '"'
+    + selectedIf(zone.id === state.zone) + '>' + esc(zone.name) + '</option>').join('');
 }
 
 function slot() {
@@ -264,7 +262,8 @@ async function refreshAvailability() {
 
 function renderMap(error) {
   const filters = [...document.querySelectorAll('.amenity-filters :checked')].map(input => input.value);
-  const seats = state.seats.filter(seat => seat.zone_id === state.zone && filters.every(name => seat[name]));
+  const zones = state.catalog.zones.filter(zone => !state.zone || zone.id === state.zone);
+  const seats = state.seats.filter(seat => (!state.zone || seat.zone_id === state.zone) && filters.every(name => seat[name]));
   let selected = seats.find(seat => seat.id === state.seat);
   if (!selected) {
     selected = seats.find(seat => seat.status === 'free') || seats[0];
@@ -275,54 +274,68 @@ function renderMap(error) {
   const holder = $('#map-content');
   const focused = holder.contains(document.activeElement) ? document.activeElement.dataset.seat : null;
   holder.setAttribute('aria-busy', String(state.loading));
-  const button = (seat, grid) => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
-    + '" aria-pressed="' + (seat.id === state.seat) + '"' + (grid ? ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + (seat.y + 1) + '"' : '')
-    + '>' + esc(seat.id) + '<small>' + labels[seat.status] + '</small></button>';
+  const button = (seat, placement = '') => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
+    + '" aria-label="' + esc(seat.id + ' · ' + labels[seat.status]) + '" aria-pressed="' + (seat.id === state.seat) + '"' + placement
+    + '><span>' + esc(placement ? seat.id.replace(/^T\d+-/, '') : seat.id) + '</span><small>' + labels[seat.status] + '</small></button>';
   if (!seats.length) {
     holder.innerHTML = '<div class="plan empty">' + esc(error || (state.last ? 'Không có chỗ phù hợp với bộ lọc.' : 'Không có khung giờ để xem chỗ.')) + '</div>';
   } else if (state.view === 'list') {
-    holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat, false)).join('') + '</div>';
+    holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat)).join('') + '</div>';
   } else {
-    const cols = 1 + Math.max(...state.seats.filter(seat => seat.zone_id === state.zone).map(seat => seat.x));
-    holder.innerHTML = '<div class="plan"><div class="plan-caption">' + icon('sun') + ' PHÍA CỬA SỔ</div>'
-      + '<div class="floor-grid" style="grid-template-columns:repeat(' + cols + ',minmax(46px,1fr))">'
-      + seats.map(seat => button(seat, true)).join('') + '</div><div class="plan-entry">' + icon('door') + ' Lối vào</div></div>';
+    holder.innerHTML = '<div class="plan"><div class="plan-caption">Đầu dãy ghế</div>'
+      + zones.map(zone => {
+        const visible = seats.filter(seat => seat.zone_id === zone.id);
+        if (!visible.length) return '';
+        const chairs = visible.filter(seat => !seat.capacity);
+        const rooms = visible.filter(seat => seat.capacity);
+        const original = state.seats.filter(seat => seat.zone_id === zone.id && !seat.capacity);
+        const columns = 1 + Math.max(0, ...original.map(seat => seat.x));
+        const split = Math.ceil(columns / 2);
+        const rows = [...new Set(original.map(seat => seat.y))].sort((a, b) => a - b);
+        const track = count => count ? ' repeat(' + count + ',var(--seat-width))' : '';
+        const template = '24px' + track(split) + (columns > split ? ' var(--aisle)' + track(columns - split) : '');
+        return '<section class="plan-zone" aria-label="' + esc(zone.name) + '"><h3>' + esc(zone.name) + '</h3>'
+          + (chairs.length ? '<div class="plan-scroll"><div class="floor-grid" style="grid-template-columns:' + template + '">'
+            + rows.map(row => '<span class="row-marker" aria-hidden="true" style="grid-column:1;grid-row:' + (row + 1)
+              + '">' + String(row + 1).padStart(2, '0') + '</span>').join('')
+            + chairs.map(seat => button(seat, ' style="grid-column:' + (seat.x + 2 + Number(seat.x >= split))
+              + ';grid-row:' + (seat.y + 1) + '"')).join('') + '</div></div>' : '')
+          + (rooms.length ? '<div class="plan-rooms">' + rooms.map(seat => button(seat)).join('') + '</div>' : '') + '</section>';
+      }).join('') + '<div class="plan-entry">' + icon('door') + ' Lối vào</div></div>';
   }
   if (focused && CSS.supports('selector(:focus-visible)')) holder.querySelector('[data-seat="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
   const legend = ['free', 'reserved', 'active', 'blocked'];
   if (seats.some(seat => seat.status === 'closed')) legend.push('closed');
-  $('#legend').innerHTML = legend.map(status => '<span><i class="' + stateClass(status) + '"></i>' + labels[status] + '</span>').join('');
-  const zoneSeats = state.seats.filter(seat => seat.zone_id === state.zone && !seat.capacity);
+  $('#legend').innerHTML = '<span><i class="legend-selected"></i>Chỗ đang chọn</span>'
+    + legend.map(status => '<span><i class="' + stateClass(status) + '"></i>' + labels[status] + '</span>').join('');
+  const zoneSeats = state.seats.filter(seat => seat.zone_id === (state.zone || selected?.zone_id) && !seat.capacity);
   $('#wait-button').hidden = state.walking || !state.last || !zoneSeats.length
     || zoneSeats.some(seat => ['free','closed'].includes(seat.status));
   $('#wait-button').disabled = state.loading;
   renderDetail(selected);
 }
 
-function picture(photo, alt, caption) {
+function picture(photo, alt) {
   if (!photo) return '';
-  return '<div class="detail-photo"><img src="' + esc(photo) + '" alt="' + esc(alt) + '">'
-    + (caption ? '<span>' + esc(caption) + '</span>' : '') + '</div>';
+  return '<div class="detail-photo"><img src="' + esc(photo) + '" alt="' + esc(alt) + '"></div>';
 }
 
 function renderDetail(seat) {
-  const zone = state.catalog.zones.find(item => item.id === state.zone);
-  const floor = state.catalog.floors.find(item => item.id === state.floor);
+  const zone = state.catalog.zones.find(item => item.id === (seat?.zone_id || state.zone));
+  const floor = state.catalog.floors[0];
   const detail = $('#detail');
   const openSlots = detail.querySelector('details')?.open;
   if (!seat) {
-    detail.innerHTML = picture(zone?.photo, 'Ảnh tổng quan khu vực', zone?.photo === '/library.png' ? 'Ảnh minh họa khu vực' : 'Ảnh khu vực')
-      + '<div class="detail-body"><h2>' + esc(zone?.name || 'Chi tiết chỗ ngồi') + '</h2><p>Chọn một chỗ để xem thông tin.</p></div>';
+    detail.innerHTML = '<div class="detail-body"><h2>Chi tiết chỗ ngồi</h2><p>Chọn một chỗ để xem thông tin.</p></div>';
     return;
   }
-  const description = seat.photo === '/library.png' ? 'Ảnh minh họa cho chỗ ' + seat.id : 'Ảnh chỗ ' + seat.id;
   const chips = Object.entries(amenities).filter(([key]) => seat[key])
     .map(([, [symbol, name]]) => '<span class="chip">' + icon(symbol) + name + '</span>').join('');
   const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '"'
     + (state.loading ? ' disabled' : '') + '>' + time(stamp) + '</button>').join('');
   const duration = (state.last.ends - state.last.starts) / minute;
   const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
-  detail.innerHTML = picture(seat.photo, description, seat.photo === '/library.png' ? 'Ảnh minh họa' : '')
+  detail.innerHTML = picture(seat.photo, 'Ảnh chỗ ' + seat.id)
     + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
     + '<p>' + esc(floor?.name) + ' · ' + esc(zone?.name) + '</p><div class="chips">' + chips
     + (seat.capacity ? '<span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>' : '')
@@ -330,7 +343,7 @@ function renderDetail(seat) {
     + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống đủ ' + duration + ' phút</summary><div>'
       + (slots || '<p>Không còn giờ trống cho thời lượng này.</p>') + '</div></details>' : '')
     + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
-      + picture(zone.photo, 'Ảnh khu ' + zone.name, zone.photo === '/library.png' ? 'Ảnh minh họa' : '') + '</details>' : '')
+      + picture(zone.photo, 'Ảnh khu ' + zone.name) + '</details>' : '')
     + '<button id="reserve" class="button" type="button"' + (!state.loading && seat.status === 'free' ? '' : ' disabled') + '>'
     + (state.walking ? 'Xác nhận xếp chỗ' : 'Đặt chỗ này') + icon('arrow') + '</button>'
     + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
@@ -454,10 +467,12 @@ function record(item, dispatch) {
   }
   if (item.status === 'blocked' && dispatch) actions.push('cancel');
   const name = dispatch ? item.name || item.guest : null;
+  const historic = !state.catalog.floors.some(floor => floor.id === item.floor_id);
   return '<article class="record panel"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
     + '</h3>' + badge(item.status) + '</div><p class="muted">' + period(item.starts, item.ends)
     + (name ? ' · ' + esc(name) + (item.student_code ? ' (' + esc(item.student_code) + ')' : '') : '')
-    + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '') + '</p>'
+    + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '')
+    + (historic ? ' · Sơ đồ cũ' : '') + '</p>'
     + (actions.length ? '<div class="actions">' + actions.map(action => '<button class="button secondary" type="button" data-record="'
       + item.id + '" data-action="' + action + '">' + actionLabels[action] + '</button>').join('') + '</div>' : '') + '</article>';
 }
@@ -498,7 +513,6 @@ async function refreshPersonal(redraw = false) {
     if (state.page === 'cho-cua-toi') {
       personalPanel($('#personal'), data, { api, toast, esc, time, dateLabel, period,
         refresh: () => Promise.all([refreshPersonal(), refreshAgenda()]), openSeat: item => {
-          state.floor = item.floor_id;
           state.zone = item.zone_id;
           state.seat = item.seat_id;
           populateAreas();
@@ -628,7 +642,8 @@ $('#wait-button').onclick = () => {
   const open = () => {
     const times = slot();
     if (!times) return;
-    const zone = state.catalog.zones.find(item => item.id === state.zone);
+    const zoneId = state.zone || state.seats.find(seat => seat.id === state.seat)?.zone_id;
+    const zone = state.catalog.zones.find(item => item.id === zoneId);
     if (!zone) return;
     dialog('Vào danh sách chờ', '<p>' + esc(zone.name) + ' · ' + period(times.starts, times.ends)
       + '</p><p>Thư viện sẽ thông báo tại Chỗ của tôi khi giữ được chỗ phù hợp.</p>'
@@ -651,14 +666,6 @@ $('#student-lookup').onclick = async () => {
   } catch (error) {
     if ($('#walk-code').value.trim() === code) $('#student-result').textContent = error.message;
   }
-};
-$('#floors').onclick = event => {
-  const button = event.target.closest('[data-floor]');
-  if (!button) return;
-  state.floor = Number(button.dataset.floor);
-  populateAreas();
-  renderMap();
-  $('#floors [aria-pressed=true]')?.focus({ preventScroll: true });
 };
 $('#zone').onchange = () => { state.zone = Number($('#zone').value); state.seat = null; renderMap(); };
 $('.amenity-filters').onchange = () => renderMap();

@@ -44,6 +44,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const settings = () => get('SELECT * FROM rules WHERE id=1');
   const change = () => run('UPDATE revision SET value=value+1 WHERE id=1');
+  const floorId = () => get('SELECT MIN(id) AS id FROM floors').id;
+  const liveSeat = id => get(`SELECT s.* FROM seats s JOIN zones z ON z.id=s.zone_id
+    WHERE s.id=? AND s.published=1 AND z.floor_id=?`, id, floorId());
 
   function transaction(callback) {
     db.exec('BEGIN IMMEDIATE');
@@ -65,29 +68,49 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       email, name, code, role, salt + ':' + digest(password, salt));
   }
 
-  const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate, enforceSlot, opening, settings });
+  const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
+    enforceSlot, opening, settings, floorId, liveSeat });
+
+  // Early demo databases required a photo for every published seat. Keep their
+  // seat IDs and dependent records while allowing the sample layout without photos.
+  if (get("SELECT sql FROM sqlite_schema WHERE name='seats'").sql.includes('CHECK(published = 0 OR photo IS NOT NULL)')) {
+    db.exec('PRAGMA foreign_keys=OFF');
+    try {
+      transaction(() => {
+        db.exec(`
+          CREATE TABLE seats_without_illustrations (
+            id TEXT PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id),
+            x INTEGER NOT NULL CHECK(x BETWEEN 0 AND 11), y INTEGER NOT NULL CHECK(y BETWEEN 0 AND 11),
+            outlet INTEGER NOT NULL, window INTEGER NOT NULL, accessible INTEGER NOT NULL,
+            photo TEXT, published INTEGER NOT NULL DEFAULT 0, UNIQUE(zone_id,x,y)
+          );
+          INSERT INTO seats_without_illustrations SELECT * FROM seats;
+          DROP TABLE seats;
+          ALTER TABLE seats_without_illustrations RENAME TO seats;
+        `);
+        if (get('PRAGMA foreign_key_check')) throw new Error('Seat migration would break a database reference.');
+      });
+    } finally {
+      db.exec('PRAGMA foreign_keys=ON');
+    }
+  }
 
   transaction(() => {
-    if (demo && !get('SELECT id FROM floors LIMIT 1')) {
-      for (const floor of [1, 2]) {
-        run('INSERT INTO floors VALUES(?,?)', floor, 'Tầng ' + floor);
-        for (const [zoneIndex, letter, name, kind] of [[1, 'A', 'Khu yên tĩnh', 'quiet'], [2, 'B', 'Khu học nhóm', 'group']]) {
-          const id = (floor - 1) * 2 + zoneIndex;
-          run('INSERT INTO zones VALUES(?,?,?,?,?)', id, floor, name, kind, '/library.png');
-          for (let index = 0; index < 12; index++) {
-            run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,1)',
-              'T' + floor + '-' + letter + String(index + 1).padStart(2, '0'),
-              id, index % 6, Math.floor(index / 6), flag(index % 4 !== 2), flag(index < 6),
-              flag(index === 0 || index === 6), '/library.png');
-          }
-          if (kind === 'group') {
-            const room = 'T' + floor + '-P01';
-            run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,1)', room, id, 0, 2, 1, 0, 1, '/library.png');
-            run('INSERT INTO rooms VALUES(?,?,?,?)', room, floor === 1 ? 6 : 10, 1, flag(floor === 2));
-          }
+    const firstSetup = floorId() === null;
+    if (firstSetup) run("INSERT INTO floors VALUES(1,'Tầng 1')");
+    if (demo && firstSetup) {
+      for (const [id, letter, name, kind] of [[1, 'A', 'Khu yên tĩnh', 'quiet'], [2, 'B', 'Khu học nhóm', 'group']]) {
+        run('INSERT INTO zones VALUES(?,1,?,?,NULL)', id, name, kind);
+        for (let index = 0; index < 12; index++) {
+          run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,NULL,1)', 'T1-' + letter + String(index + 1).padStart(2, '0'),
+            id, index % 6, Math.floor(index / 6), flag(index % 4 !== 2), flag(index < 6), flag(index % 6 === 0));
         }
       }
+      run("INSERT INTO seats VALUES('T1-P01',2,0,2,1,0,1,NULL,1)");
+      run("INSERT INTO rooms VALUES('T1-P01',6,1,0)");
     }
+    run("UPDATE seats SET photo=NULL WHERE photo='/library.png'");
+    run("UPDATE zones SET photo=NULL WHERE photo='/library.png'");
     if (demo && !get('SELECT id FROM users LIMIT 1')) {
       saveUser('sinhvien@thu-vien.example', 'Nguyễn Minh Anh', 'SV001', 'student', 'ThuVien123!');
       saveUser('sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student', 'ThuVien123!');
@@ -165,7 +188,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     const close = hours ? midnight + hours.closes * minute : null;
     const seats = all(`SELECT s.*, z.floor_id,r.capacity,r.board,r.screen FROM seats s JOIN zones z ON z.id=s.zone_id
       LEFT JOIN rooms r ON r.seat_id=s.id
-      WHERE s.published=1 ORDER BY s.y,s.x,s.id`);
+      WHERE s.published=1 AND z.floor_id=? ORDER BY s.y,s.x,s.id`, floorId());
     const conflicts = all(`SELECT seat_id,status,starts,ends FROM bookings WHERE ${busy}
       AND starts<? AND ends>? ORDER BY starts`, Math.max(ends, close || ends), Math.min(starts, Math.max(now, midnight)));
     const bySeat = new Map();
@@ -217,7 +240,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     const kind = body.kind || 'online';
     requireValue(['online','walkin','block'].includes(kind), 'Loại lượt không hợp lệ.');
     requireValue(kind === 'online' || staff(actor), 'Bạn không có quyền điều phối.', 403);
-    const seat = get('SELECT * FROM seats WHERE id=? AND published=1', clean(body.seat_id));
+    const seat = liveSeat(clean(body.seat_id));
     requireValue(seat, 'Chỗ này chưa được đưa vào phục vụ.', 404);
     const now = clock();
     const start = kind === 'walkin' ? now : body.starts;
@@ -303,7 +326,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
         case 'move': {
           requireValue(staff(actor), 'Chỉ thủ thư có thể chuyển chỗ.', 403);
           requireValue(status === 'active' || status === 'reserved', 'Lượt này không thể chuyển chỗ.');
-          const target = get('SELECT id FROM seats WHERE id=? AND published=1', clean(body.seat_id));
+          const target = liveSeat(clean(body.seat_id));
           requireValue(target && target.id !== before.seat_id, 'Chọn một chỗ khác đang phục vụ.');
           const group = get('SELECT members FROM room_groups WHERE booking_id=?', id);
           const room = get('SELECT capacity FROM rooms WHERE seat_id=?', target.id);
@@ -366,24 +389,29 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           }
           break;
         case 'floor':
-          requireValue(name, 'Nhập tên tầng.');
-          if (body.id) run('UPDATE floors SET name=? WHERE id=?', name, body.id);
-          else id = run('INSERT INTO floors(name) VALUES(?)', name).lastInsertRowid;
+          requireValue(body.id === floorId() && name, 'Thư viện chỉ quản lý một tầng.');
+          run('UPDATE floors SET name=? WHERE id=?', name, body.id);
           break;
         case 'zone': {
-          requireValue(name && integer(body.floor_id, 1, 1_000_000) && ['quiet', 'group'].includes(body.kind), 'Nhập tầng, tên khu và loại khu.');
-          const photo = get('SELECT photo FROM zones WHERE id=?', body.id || 0)?.photo || null;
-          if (body.id) run('UPDATE zones SET floor_id=?,name=?,kind=? WHERE id=?', body.floor_id, name, body.kind, body.id);
-          else id = run('INSERT INTO zones(floor_id,name,kind,photo) VALUES(?,?,?,?)', body.floor_id, name, body.kind, photo).lastInsertRowid;
+          const floor = floorId();
+          requireValue(name && ['quiet', 'group'].includes(body.kind) && (body.floor_id == null || body.floor_id === floor),
+            'Nhập tên khu và loại khu trên tầng đang phục vụ.');
+          if (body.id) {
+            const updated = run('UPDATE zones SET name=?,kind=? WHERE id=? AND floor_id=?', name, body.kind, body.id, floor);
+            requireValue(updated.changes, 'Khu vực không tồn tại trên tầng đang phục vụ.', 404);
+          } else id = run('INSERT INTO zones(floor_id,name,kind) VALUES(?,?,?)', floor, name, body.kind).lastInsertRowid;
           break;
         }
         case 'seat': {
           const code = clean(body.id, 24).toUpperCase();
           requireValue(/^[A-Z0-9]+(?:-[A-Z0-9]+)+$/.test(code) && integer(body.x, 0, 11)
             && integer(body.y, 0, 11) && integer(body.zone_id, 1, 1_000_000), 'Mã ghế, khu hoặc vị trí không hợp lệ.');
-          const existing = get('SELECT photo,published FROM seats WHERE id=?', code);
+          const zone = get('SELECT kind FROM zones WHERE id=? AND floor_id=?', body.zone_id, floorId());
+          requireValue(zone, 'Khu vực không tồn tại trên tầng đang phục vụ.', 404);
+          const existing = get('SELECT s.photo,s.published,z.floor_id FROM seats s JOIN zones z ON z.id=s.zone_id WHERE s.id=?', code);
+          requireValue(!existing || existing.floor_id === floorId(), 'Mã ghế đã được dùng trong lịch sử ở tầng khác.', 409);
           const capacity = body.capacity ?? 0;
-          requireValue(capacity === 0 || (integer(capacity, 2, 50) && get("SELECT id FROM zones WHERE id=? AND kind='group'", body.zone_id)),
+          requireValue(capacity === 0 || (integer(capacity, 2, 50) && zone.kind === 'group'),
             'Phòng nhóm cần thuộc khu học nhóm và có sức chứa từ 2 đến 50 người.');
           const previousRoom = get('SELECT capacity FROM rooms WHERE seat_id=?', code);
           if ((Boolean(previousRoom) !== Boolean(capacity) || (previousRoom && capacity < previousRoom.capacity)) && existing) {
@@ -391,7 +419,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
               'Xử lý các lượt hiện có trước khi đổi loại chỗ hoặc giảm sức chứa.');
           }
           if (flag(body.published)) {
-            requireValue(existing?.photo?.startsWith('/media/') || (demo && existing?.photo === '/library.png'),
+            requireValue(existing?.photo?.startsWith('/media/') || (demo && existing?.published),
               'Tải ảnh thật của chỗ ngồi trước khi đưa vào phục vụ.');
           }
           if (!flag(body.published) && existing?.published) {
@@ -435,7 +463,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     requireValue(['seat','zone'].includes(target), 'Chọn chỗ hoặc khu vực cần thay ảnh.');
     const table = target === 'seat' ? 'seats' : 'zones';
     return transaction(() => {
-      const item = get(`SELECT photo FROM ${table} WHERE id=?`, id);
+      const item = target === 'seat'
+        ? get('SELECT s.photo FROM seats s JOIN zones z ON z.id=s.zone_id WHERE s.id=? AND z.floor_id=?', id, floorId())
+        : get('SELECT photo FROM zones WHERE id=? AND floor_id=?', id, floorId());
       requireValue(item, 'Lưu chỗ hoặc khu vực trước khi tải ảnh.', 404);
       const file = randomBytes(16).toString('hex');
       const photo = '/media/' + file;
@@ -449,8 +479,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function catalog() {
     return {
-      floors: all('SELECT * FROM floors ORDER BY id'),
-      zones: all('SELECT * FROM zones ORDER BY id'),
+      floors: all('SELECT * FROM floors WHERE id=?', floorId()),
+      zones: all('SELECT * FROM zones WHERE floor_id=? ORDER BY id', floorId()),
       rules: settings(),
       hours: all('SELECT * FROM hours ORDER BY day'),
       holidays: all('SELECT * FROM holidays ORDER BY date'),
@@ -477,7 +507,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   function adminData(actor) {
     requireValue(staff(actor), 'Chỉ nhân viên có quyền quản lý chỗ ngồi.', 403);
     return {
-      seats: all('SELECT s.*,r.capacity,r.board,r.screen FROM seats s LEFT JOIN rooms r ON r.seat_id=s.id ORDER BY s.id'),
+      seats: all(`SELECT s.*,r.capacity,r.board,r.screen FROM seats s JOIN zones z ON z.id=s.zone_id
+        LEFT JOIN rooms r ON r.seat_id=s.id WHERE z.floor_id=? ORDER BY s.id`, floorId()),
       users: actor.role === 'admin' ? all('SELECT id,name,email,role,enabled,student_code FROM users ORDER BY id') : [],
       audit: actor.role === 'admin' ? all(`SELECT a.id,a.booking_id,a.action,a.at,a.before_state,a.after_state,u.name FROM audit a
         JOIN users u ON u.id=a.actor ORDER BY a.id DESC LIMIT 100`) : []
@@ -493,7 +524,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function seatQR(actor, seatId) {
     requireValue(staff(actor), 'Chỉ nhân viên có quyền in mã check-in.', 403);
-    requireValue(get('SELECT id FROM seats WHERE id=? AND published=1', seatId), 'Chỗ chưa được đưa vào phục vụ.', 404);
+    requireValue(liveSeat(seatId), 'Chỗ chưa được đưa vào phục vụ.', 404);
     return transaction(() => {
       run('INSERT OR IGNORE INTO seat_qr VALUES(?,?)', seatId, randomBytes(20).toString('hex'));
       return get('SELECT token FROM seat_qr WHERE seat_id=?', seatId).token;
