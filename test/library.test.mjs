@@ -1,0 +1,226 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openLibrary } from '../library.mjs';
+import { makeServer } from '../server.mjs';
+
+const time = hhmm => Date.parse('2026-12-07T' + hhmm + ':00+07:00');
+const start = time('09:00');
+const end = time('10:00');
+const seed = 'ThuVien123!';
+const defaults = { starts: start, ends: end, seat_id: 'T1-A01' };
+
+async function fixture(t, { disk = false } = {}) {
+  const directory = disk ? mkdtempSync(join(tmpdir(), 'library-test-')) : null;
+  const path = directory ? join(directory, 'test.sqlite') : ':memory:';
+  let now = start - 60_000;
+  const library = openLibrary(path, { demo: true, clock: () => now });
+  const server = makeServer(library, { sweepMs: 25 });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    server.closeStreams();
+    await new Promise(resolve => server.close(resolve));
+    library.db.close();
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  });
+  const host = 'http://127.0.0.1:' + server.address().port;
+  async function api(url, { method = 'GET', body, cookie, bytes, type } = {}) {
+    const response = await fetch(host + '/api' + url, { method, body: bytes || (body ? JSON.stringify(body) : undefined),
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { cookie } : {}),
+        ...(type ? { 'Content-Type': type } : {}) } });
+    return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie')?.split(';')[0] };
+  }
+  const login = async name => {
+    const response = await api('/login', { method: 'POST', body: { email: name + '@thu-vien.example', password: seed } });
+    assert.equal(response.status, 200);
+    return response.cookie;
+  };
+  const book = (cookie, body = defaults) => api('/bookings', { method: 'POST', cookie, body });
+  const edit = (cookie, id, body) => api('/bookings/' + id, { method: 'PATCH', cookie, body });
+  const admin = (cookie, type, body) => api('/admin/' + type, { method: 'POST', cookie, body });
+  const availability = async (seat, starts = start, ends = end) => (await api('/availability?starts=' + starts + '&ends=' + ends)).body.seats.find(item => item.id === seat);
+  return { host, path, library, api, login, book, edit, admin, availability, at: hhmm => { now = time(hhmm); } };
+}
+
+test('hai sinh viên tranh cùng ghế, API giữ danh tính riêng và cho phép lượt liền nhau', async t => {
+  const app = await fixture(t);
+  const [one, two] = await Promise.all([app.login('sinhvien'), app.login('sinhvien2')]);
+  const results = await Promise.all([app.book(one), app.book(two)]);
+  assert.deepEqual(results.map(item => item.status).sort(), [201, 409]);
+  const winner = results[0].status === 201 ? one : two;
+  const loser = winner === one ? two : one;
+  const rejected = results.find(item => item.status === 409);
+  assert.ok(rejected.body.suggestions.includes('T1-A02'));
+  const booking = results.find(item => item.status === 201).body;
+  assert.equal((await app.book(winner, { ...defaults, seat_id: 'T1-B01' })).status, 409);
+  const seat = await app.availability(defaults.seat_id);
+  assert.equal(seat.status, 'reserved');
+  assert.equal(seat.user_id, undefined);
+  assert.equal((await app.api('/bookings?date=2026-12-07', { cookie: loser })).status, 403);
+  assert.deepEqual((await app.api('/bookings?mine=1', { cookie: loser })).body, []);
+  assert.equal((await app.edit(loser, booking.id, { action: 'cancel' })).status, 404);
+  assert.equal((await app.edit(winner, booking.id, { action: 'checkin' })).status, 403);
+  assert.equal((await app.api('/student?code=SV001', { cookie: loser })).status, 403);
+  assert.equal((await app.book(loser, { ...defaults, starts: end, ends: time('10:30') })).status, 201);
+  assert.equal((await app.edit(winner, booking.id, { action: 'cancel' })).status, 200);
+  assert.equal((await app.availability(defaults.seat_id)).status, 'free');
+});
+
+test('lượt trực tiếp cạnh tranh với lượt online và SSE báo thay đổi cho phiên xem sơ đồ', async t => {
+  const app = await fixture(t);
+  const [student, staff] = await Promise.all([app.login('sinhvien'), app.login('thuthu')]);
+  const response = await fetch(app.host + '/api/events', { signal: AbortSignal.timeout(5000) });
+  const reader = response.body.getReader();
+  t.after(() => reader.cancel().catch(() => {}));
+  assert.match(Buffer.from((await reader.read()).value).toString(), /event: change/);
+  const online = app.book(student);
+  const walkin = app.book(staff, { kind: 'walkin', minutes: 60, seat_id: 'T1-A01', student_code: 'SV002' });
+  const results = await Promise.all([online, walkin]);
+  assert.deepEqual(results.map(item => item.status).sort(), [201, 409]);
+  assert.match(Buffer.from((await reader.read()).value).toString(), /event: change/);
+  const direct = await app.book(staff, { kind: 'walkin', minutes: 60, seat_id: 'T1-A03', student_code: 'SV002' });
+  if (results[1].status === 201) assert.equal(direct.status, 409);
+  else assert.equal(direct.status, 201);
+  const used = results[1].status === 201 ? 'T1-A01' : 'T1-A03';
+  assert.equal((await app.availability(used)).status, 'active');
+  assert.match(Buffer.from((await reader.read()).value).toString(), /event: change/);
+  await reader.cancel();
+  const reconnected = await fetch(app.host + '/api/events', { signal: AbortSignal.timeout(5000) });
+  await reconnected.body.cancel();
+  assert.equal((await app.availability(used)).status, 'active');
+});
+
+test('checkpoint, trả sớm, quá hạn tự động, chặn gia hạn và đổi chỗ nguyên tử', async t => {
+  const app = await fixture(t);
+  const [one, two, staff, admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
+  const first = (await app.book(one)).body;
+  const next = await app.book(two, { ...defaults, starts: end, ends: time('11:00') });
+  assert.equal(next.status, 201);
+  assert.equal((await app.edit(one, first.id, { action: 'extend', minutes: 30 })).status, 409);
+  app.at('09:02');
+  assert.equal((await app.edit(staff, first.id, { action: 'checkin' })).body.status, 'active');
+  const occupied = await app.book(staff, { kind: 'walkin', minutes: 60, seat_id: 'T1-A02' });
+  assert.equal(occupied.status, 201);
+  assert.equal((await app.edit(staff, first.id, { action: 'move', seat_id: 'T1-A02' })).status, 409);
+  assert.equal((await app.availability('T1-A01')).status, 'active');
+  assert.equal((await app.edit(staff, first.id, { action: 'move', seat_id: 'T1-A03' })).body.seat_id, 'T1-A03');
+  assert.equal((await app.availability('T1-A01')).status, 'free');
+  const moved = (await app.api('/bookings?mine=1', { cookie: one })).body.find(item => item.status === 'active');
+  assert.equal((await app.edit(one, moved.id, { action: 'release' })).status, 200);
+  assert.equal((await app.book(one, { seat_id: 'T1-A03', starts: time('09:30'), ends: end })).status, 201);
+  const seen = (await app.api('/admin', { cookie: admin })).body.audit.map(row => row.action);
+  assert.ok(seen.includes('move') && seen.includes('checkin'));
+  app.at('09:45');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(app.library.db.prepare('SELECT status FROM bookings WHERE seat_id=? AND starts=?').get('T1-A03', time('09:30')).status, 'expired');
+  const later = await app.book(one, { seat_id: 'T1-A04', starts: end, ends: time('11:00') });
+  assert.equal(later.status, 201);
+  app.at('10:16');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal((await app.book(two, { seat_id: 'T1-A04', starts: time('10:30'), ends: time('11:00') })).status, 201);
+});
+
+test('giờ mở cửa, ngày nghỉ, tạm ngưng, ảnh và quyền quản trị', async t => {
+  const app = await fixture(t);
+  const [student, staff, admin] = await Promise.all(['sinhvien','thuthu','admin'].map(app.login));
+  assert.equal((await app.book(student, { ...defaults, starts: time('21:00'), ends: time('21:30') })).status, 400);
+  assert.equal((await app.admin(staff, 'holiday', { name: 'Ngày nghỉ', date: '2026-12-07' })).status, 403);
+  assert.equal((await app.admin(admin, 'holiday', { name: 'Ngày nghỉ', date: '2026-12-07' })).status, 200);
+  assert.equal((await app.book(student)).status, 400);
+  assert.equal((await app.admin(admin, 'holiday', { remove: true, date: '2026-12-07' })).status, 200);
+  const block = await app.book(staff, { ...defaults, kind: 'block' });
+  assert.equal(block.status, 201);
+  assert.equal((await app.availability(defaults.seat_id)).status, 'blocked');
+  assert.equal((await app.book(student)).status, 409);
+  assert.equal((await app.edit(staff, block.body.id, { action: 'cancel' })).status, 200);
+  const seat = { id: 'T1-A15', zone_id: 1, x: 10, y: 8, published: 1 };
+  assert.equal((await app.admin(student, 'seat', seat)).status, 403);
+  assert.equal((await app.admin(admin, 'seat', seat)).status, 400);
+  assert.equal((await app.admin(admin, 'seat', { ...seat, published: 0 })).status, 200);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jYVsAAAAASUVORK5CYII=', 'base64');
+  const upload = await app.api('/upload/seat/T1-A15', { method: 'PUT', cookie: staff, bytes: png, type: 'image/png' });
+  assert.equal(upload.status, 201);
+  assert.equal((await app.admin(staff, 'seat', seat)).status, 200);
+  const published = await app.availability(seat.id);
+  assert.equal(published.photo, upload.body.photo);
+  assert.deepEqual(Buffer.from(await (await fetch(app.host + published.photo)).arrayBuffer()), png);
+});
+
+test('ràng buộc cơ sở dữ liệu chặn chèn và sửa xung đột từ kết nối độc lập', async t => {
+  const app = await fixture(t, { disk: true });
+  const student = await app.login('sinhvien');
+  assert.equal((await app.book(student)).status, 201);
+  const second = new DatabaseSync(app.path);
+  try {
+    const insert = second.prepare("INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created) VALUES(?,NULL,'Khách','walkin','active',?,?,?)");
+    assert.throws(() => insert.run('T1-A01', start, end, start), /seat_overlap/);
+    const adjacent = insert.run('T1-A01', end, time('11:00'), end).lastInsertRowid;
+    assert.throws(() => second.prepare('UPDATE bookings SET starts=? WHERE id=?').run(time('09:30'), adjacent), /seat_overlap/);
+  } finally {
+    second.close();
+  }
+});
+
+test('danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quyền xác nhận', async t => {
+  const app = await fixture(t);
+  const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
+  const personal = (cookie, action, body) => app.api('/personal/' + action, { method: 'POST', cookie, body });
+  for (let index = 2; index <= 12; index++) {
+    const seat_id = 'T1-A' + String(index).padStart(2, '0');
+    assert.equal((await app.book(staff, { ...defaults, kind: 'block', seat_id })).status, 201);
+  }
+  const booking = await app.book(one);
+  assert.equal(booking.status, 201);
+  assert.equal((await personal(two, 'wait', { starts: start, ends: end, zone_id: 1 })).status, 200);
+  assert.equal((await app.edit(one, booking.body.id, { action: 'cancel' })).status, 200);
+  const second = await personal(one, 'wait', { starts: start, ends: end, zone_id: 1 });
+  assert.equal(second.status, 200);
+  const { notifications, waitlist } = (await app.api('/personal', { cookie: two })).body;
+  const offer = waitlist[0];
+  assert.equal(offer.state, 'offered');
+  assert.equal(offer.seat_id, 'T1-A01');
+  assert.ok(notifications.some(item => item.title === 'Có chỗ từ danh sách chờ'));
+  assert.equal((await personal(one, 'confirm-wait', { id: offer.id })).status, 404);
+  assert.equal((await personal(two, 'confirm-wait', { id: offer.id })).status, 200);
+  assert.equal((await app.api('/bookings?mine=1', { cookie: two })).body[0].seat_id, offer.seat_id);
+  assert.equal((await personal(two, 'favorite', { seat_id: 'T1-A04' })).status, 200);
+  assert.equal((await app.api('/personal', { cookie: two })).body.favorites[0].seat_id, 'T1-A04');
+});
+
+test('phòng nhóm, QR đúng tài khoản và giờ, báo sự cố và xuất CSV', async t => {
+  const app = await fixture(t);
+  const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
+  const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
+  assert.equal((await app.availability(room.seat_id)).capacity, 6);
+  assert.equal((await app.book(one, { ...room, members: 7 })).status, 400);
+  assert.equal((await app.book(one, room)).status, 201);
+  const qr = await fetch(app.host + '/api/qr/' + room.seat_id, { method: 'POST', headers: { cookie: staff } });
+  assert.equal(qr.status, 200);
+  assert.equal(qr.headers.get('content-type'), 'image/gif');
+  assert.match(Buffer.from(await qr.arrayBuffer()).toString('ascii', 0, 6), /^GIF8[79]a$/);
+  const token = app.library.db.prepare('SELECT token FROM seat_qr WHERE seat_id=?').get(room.seat_id).token;
+  const checkin = cookie => app.api('/check-in', { method: 'POST', cookie, body: { token } });
+  assert.equal((await checkin(one)).status, 409);
+  app.at('09:02');
+  assert.equal((await checkin(two)).status, 409);
+  assert.equal((await checkin(one)).status, 200);
+  assert.equal((await app.availability(room.seat_id)).status, 'active');
+  assert.equal((await app.api('/personal/issue', { method: 'POST', cookie: one, body: {
+    seat_id: room.seat_id, category: 'photo', detail: 'Ảnh cần cập nhật' } })).status, 200);
+  assert.equal((await app.api('/issues', { cookie: two })).status, 403);
+  const issue = (await app.api('/issues', { cookie: staff })).body[0];
+  assert.equal(issue.category, 'photo');
+  assert.equal((await app.api('/personal/resolve', { method: 'POST', cookie: staff, body: { id: issue.id } })).status, 200);
+  app.at('09:30');
+  const query = 'from=2026-12-07&to=2026-12-07';
+  assert.equal((await app.api('/report?' + query, { cookie: one })).status, 403);
+  const report = (await app.api('/report?' + query, { cookie: staff })).body;
+  const group = report.find(item => item.floor === 'Tầng 1' && item.zone === 'Khu học nhóm' && item.hour === 9);
+  assert.equal(group.used_minutes, 28);
+  const csv = await fetch(app.host + '/api/report?' + query + '&format=csv', { headers: { cookie: staff } });
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(await csv.text(), /Tỷ lệ/);
+});

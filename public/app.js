@@ -1,0 +1,682 @@
+import { showAdmin } from './admin.js';
+import { personalPanel, staffTools } from './tools.js';
+
+const paths = {
+  book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1 0-4h13M8 7h7m-7 4h5"/>',
+  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  home: '<path d="m3 11 9-8 9 8M5 10v10h14V10m-9 10v-6h4v6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/>',
+  users: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m2 4a4 4 0 0 1 3 4v2"/>',
+  user: '<circle cx="12" cy="8" r="3"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-.7 2.6-1.6.9L5 6l-2 3.5 2 1.9v1.2l-2 1.9L5 18l2.7-.5 1.6.9.7 2.6h4l.7-2.6 1.6-.9 2.7.5 2-3.5-2-1.9v-1.2l2-1.9L19 6l-2.7.5-1.6-.9L14 3z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/>',
+  bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  access: '<circle cx="12" cy="4" r="1.5"/><path d="m4 8 8 1 8-1m-8 1v5m0 0-4 7m4-7 4 7"/>',
+  door: '<path d="M6 21h12M8 21V3h8v18m-3-9h1"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>'
+};
+const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang sử dụng', blocked: 'Tạm ngưng',
+  closed: 'Ngoài giờ', cancelled: 'Đã hủy', released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
+const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
+const amenities = { outlet: ['bolt', 'Ổ cắm'], window: ['sun', 'Gần cửa sổ'], accessible: ['access', 'Dễ tiếp cận'] };
+const minute = 60_000;
+const day = 1_440 * minute;
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' });
+const $ = selector => document.querySelector(selector);
+const time = value => timeFormat.format(value);
+const dateLabel = value => dateFormat.format(value);
+const dayStart = date => Date.parse(date + 'T00:00:00+07:00');
+const zoneDate = value => new Date(value + 420 * minute).toISOString().slice(0, 10);
+const clockLabel = minutes => String(Math.floor(minutes / 60)).padStart(2,'0') + ':' + String(minutes % 60).padStart(2,'0');
+const selectedIf = value => value ? ' selected' : '';
+const stateClass = value => value === 'active' ? 'active-state' : value;
+const checked = value => value ? ' checked' : '';
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
+const badge = status => '<span class="badge ' + stateClass(status) + '">' + labels[status] + '</span>';
+const modal = $('#dialog');
+const state = { catalog: null, floor: null, zone: null, seat: null, seats: [], last: null, page: '', view: 'map',
+  walking: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
+let toastTimer;
+let refreshTimer;
+
+async function api(path, method = 'GET', data) {
+  const options = { method };
+  if (data instanceof File) {
+    options.headers = { 'Content-Type': data.type };
+    options.body = data;
+  } else if (method !== 'GET') {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(data || {});
+  }
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(details.error || 'Không kết nối được với máy chủ.'), details, { status: response.status });
+  }
+  return response.json();
+}
+
+function toast(message, error = false) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.toggle('error-toast', error);
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, error ? 9000 : 5200);
+}
+
+function connection(online) {
+  $('#connection').classList.toggle('online', online);
+  $('#connection span').textContent = online ? 'Đồng bộ trực tiếp' : 'Đang kết nối lại';
+}
+
+function dialog(title, content) {
+  $('#dialog-content').innerHTML = '<div class="modal"><div class="row-line"><h2 id="modal-title">' + esc(title)
+    + '</h2><button class="modal-close" aria-label="Đóng" type="button">' + icon('close') + '</button></div>' + content + '</div>';
+  $('.modal-close').onclick = () => modal.close();
+  if (!modal.open) modal.showModal();
+}
+
+function modalForm(callback) {
+  $('.modal form').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    const error = form.querySelector('.error');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      await callback(new FormData(form));
+    } catch (problem) {
+      error.textContent = problem.message + (problem.suggestions?.length ? ' Chỗ còn trống: ' + problem.suggestions.join(', ') + '.' : '');
+      if (problem.status === 409) void refreshAvailability();
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+function signIn(after) {
+  const demo = state.catalog?.demo;
+  dialog('Đăng nhập thư viện', '<form><label>Email trường<input name="email" type="email" autocomplete="username" required></label>'
+    + '<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>'
+    + '<p class="error" role="alert"></p><button class="button" type="submit">Đăng nhập</button></form>'
+    + (demo ? '<p class="muted">Điền thông tin tài khoản thử</p><div class="demo-logins">'
+      + [['sinhvien', 'Sinh viên'], ['sinhvien2', 'Sinh viên 2'], ['thuthu', 'Thủ thư'], ['admin', 'Quản trị']]
+        .map(([key, text]) => '<button class="button secondary" type="button" data-demo="' + key + '">' + text + '</button>').join('') + '</div>' : ''));
+  document.querySelectorAll('[data-demo]').forEach(button => button.onclick = () => {
+    $('.modal input[name=email]').value = button.dataset.demo + '@thu-vien.example';
+    $('.modal input[name=password]').value = 'ThuVien123!';
+  });
+  modalForm(async values => {
+    await api('/api/login', 'POST', Object.fromEntries(values));
+    modal.close();
+    await loadCatalog();
+    route();
+    toast('Đã đăng nhập.');
+    if (after) after();
+  });
+}
+
+$('#account').onclick = () => {
+  const user = state.catalog?.viewer;
+  if (!user) return signIn();
+  dialog(user.name, '<p class="muted">' + esc(user.email) + '</p><form><p class="error" role="alert"></p>'
+    + '<button class="button secondary" type="submit">Đăng xuất</button></form>');
+  modalForm(async () => {
+    await api('/api/logout', 'POST');
+    modal.close();
+    await loadCatalog();
+    route();
+  });
+};
+
+function opening(date) {
+  const config = state.catalog;
+  const weekDay = new Date(date + 'T00:00:00Z').getUTCDay();
+  return config.holidays.some(item => item.date === date) ? null : config.hours.find(item => item.day === weekDay);
+}
+
+function durations(target) {
+  const last = target.value;
+  const { min_minutes, max_minutes, step_minutes } = state.catalog.rules;
+  const values = [];
+  for (let value = min_minutes; value <= max_minutes; value += step_minutes) values.push(value);
+  const initial = values.includes(Number(last)) ? Number(last) : values.includes(60) ? 60 : values[0];
+  target.innerHTML = values.map(value => '<option value="' + value + '"' + selectedIf(value === initial) + '>'
+    + (value < 60 ? value + ' phút' : Math.floor(value / 60) + ' giờ' + (value % 60 ? ' ' + value % 60 + ' phút' : '')) + '</option>').join('');
+}
+
+function candidateStarts(date, duration) {
+  const hours = opening(date);
+  if (!hours) return [];
+  const step = state.catalog.rules.step_minutes;
+  const starts = [];
+  const startOfDay = dayStart(date);
+  for (let value = Math.ceil(hours.opens / step) * step; value + duration <= hours.closes; value += step) {
+    const stamp = startOfDay + value * minute;
+    if (stamp >= state.catalog.now) starts.push(stamp);
+  }
+  return starts;
+}
+
+function populateTime() {
+  const selected = Number($('#start').value);
+  const options = candidateStarts($('#date').value, Number($('#duration').value));
+  $('#start').innerHTML = options.length ? options.map(stamp => '<option value="' + stamp + '"' + selectedIf(stamp === selected) + '>' + time(stamp) + '</option>').join('')
+    : '<option value="">Hết khung giờ</option>';
+}
+
+async function loadCatalog() {
+  const catalog = await api('/api/catalog');
+  state.catalog = catalog;
+  state.floor = catalog.floors.some(item => item.id === state.floor) ? state.floor : catalog.floors[0]?.id;
+  $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
+  $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
+  $('#account').innerHTML = icon('user') + esc(catalog.viewer?.name || 'Đăng nhập');
+  const today = zoneDate(catalog.now);
+  const hours = opening(today);
+  $('#sidebar-hours').textContent = hours ? clockLabel(hours.opens) + ' – ' + clockLabel(hours.closes) + ' hôm nay' : 'Hôm nay thư viện đóng cửa';
+  const date = $('#date');
+  const previous = date.value;
+  const last = zoneDate(catalog.now + catalog.rules.advance_days * day);
+  date.innerHTML = Array.from({ length: catalog.rules.advance_days + 1 }, (_, index) => {
+    const stamp = catalog.now + index * day;
+    return '<option value="' + zoneDate(stamp) + '">' + dateLabel(stamp) + '</option>';
+  }).join('');
+  if (previous >= today && previous <= last) date.value = previous;
+  durations($('#duration'));
+  durations($('#walk-duration'));
+  if (!previous || previous < today || previous > last) {
+    date.value = today;
+    for (let i = 0; i <= catalog.rules.advance_days; i++) {
+      const candidate = zoneDate(catalog.now + i * day);
+      if (candidateStarts(candidate, Number($('#duration').value)).length) {
+        date.value = candidate;
+        break;
+      }
+    }
+  }
+  populateTime();
+  populateAreas();
+}
+
+function populateAreas() {
+  const zones = state.catalog.zones.filter(item => item.floor_id === state.floor);
+  if (!zones.some(item => item.id === state.zone)) {
+    state.zone = zones[0]?.id;
+    state.seat = null;
+  }
+  $('#floors').innerHTML = state.catalog.floors.map(floor => '<button type="button" data-floor="' + floor.id
+    + '" aria-pressed="' + (floor.id === state.floor) + '">' + esc(floor.name) + '</button>').join('');
+  $('#zone').innerHTML = zones.length ? zones.map(zone => '<option value="' + zone.id + '"' + selectedIf(zone.id === state.zone)
+    + '>' + esc(zone.name) + '</option>').join('') : '<option value="">Chưa có khu vực</option>';
+}
+
+function slot() {
+  if (state.walking) return { mode: 'live', minutes: Number($('#walk-duration').value) };
+  const starts = Number($('#start').value);
+  return starts ? { starts, ends: starts + Number($('#duration').value) * minute } : null;
+}
+
+function period(starts, ends) {
+  return dateLabel(starts) + ' · ' + time(starts) + ' – ' + time(ends);
+}
+
+async function refreshAvailability() {
+  if (!state.catalog || !['dat-cho','dieu-phoi'].includes(state.page)) return;
+  const request = ++state.requests;
+  const times = slot();
+  if (!times) {
+    state.seats = [];
+    state.last = null;
+    renderMap();
+    return;
+  }
+  try {
+    const result = await api('/api/availability?' + new URLSearchParams(times));
+    if (request !== state.requests) return;
+    state.seats = result.seats;
+    state.last = result;
+    renderMap();
+  } catch (error) {
+    if (request !== state.requests) return;
+    state.last = null;
+    state.seats = [];
+    renderMap(error.message);
+  }
+}
+
+function renderMap(error) {
+  const filters = [...document.querySelectorAll('.amenity-filters :checked')].map(input => input.value);
+  const seats = state.seats.filter(seat => seat.zone_id === state.zone && filters.every(name => seat[name]));
+  let selected = seats.find(seat => seat.id === state.seat);
+  if (!selected) {
+    selected = seats.find(seat => seat.status === 'free') || seats[0];
+    state.seat = selected?.id;
+  }
+  const periodCaption = state.last ? (state.walking ? 'Từ hiện tại · ' : 'Khung giờ đã chọn · ') + period(state.last.starts, state.last.ends) : 'Chọn ngày có khung giờ mở cửa';
+  $('#map-period').textContent = periodCaption;
+  const holder = $('#map-content');
+  const focused = holder.contains(document.activeElement) ? document.activeElement.dataset.seat : null;
+  holder.setAttribute('aria-busy', 'false');
+  const button = (seat, grid) => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
+    + '" aria-pressed="' + (seat.id === state.seat) + '"' + (grid ? ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + (seat.y + 1) + '"' : '')
+    + '>' + esc(seat.id) + '<small>' + labels[seat.status] + '</small></button>';
+  if (!seats.length) {
+    holder.innerHTML = '<div class="plan empty">' + esc(error || (state.last ? 'Không có chỗ phù hợp với bộ lọc.' : 'Không có khung giờ để xem chỗ.')) + '</div>';
+  } else if (state.view === 'list') {
+    holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat, false)).join('') + '</div>';
+  } else {
+    const cols = 1 + Math.max(...state.seats.filter(seat => seat.zone_id === state.zone).map(seat => seat.x));
+    holder.innerHTML = '<div class="plan"><div class="plan-caption">' + icon('sun') + ' PHÍA CỬA SỔ</div>'
+      + '<div class="floor-grid" style="grid-template-columns:repeat(' + cols + ',minmax(46px,1fr))">'
+      + seats.map(seat => button(seat, true)).join('') + '</div><div class="plan-entry">' + icon('door') + ' Lối vào</div></div>';
+  }
+  if (focused && CSS.supports('selector(:focus-visible)')) holder.querySelector('[data-seat="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+  const legend = ['free', 'reserved', 'active', 'blocked'];
+  if (seats.some(seat => seat.status === 'closed')) legend.push('closed');
+  $('#legend').innerHTML = legend.map(status => '<span><i class="' + stateClass(status) + '"></i>' + labels[status] + '</span>').join('');
+  const zoneSeats = state.seats.filter(seat => seat.zone_id === state.zone && !seat.capacity);
+  $('#wait-button').hidden = state.walking || !state.last || !zoneSeats.length
+    || zoneSeats.some(seat => ['free','closed'].includes(seat.status));
+  renderDetail(selected);
+}
+
+function picture(photo, alt, caption) {
+  if (!photo) return '';
+  return '<div class="detail-photo"><img src="' + esc(photo) + '" alt="' + esc(alt) + '">'
+    + (caption ? '<span>' + esc(caption) + '</span>' : '') + '</div>';
+}
+
+function renderDetail(seat) {
+  const zone = state.catalog.zones.find(item => item.id === state.zone);
+  const floor = state.catalog.floors.find(item => item.id === state.floor);
+  const detail = $('#detail');
+  const openSlots = detail.querySelector('details')?.open;
+  if (!seat) {
+    detail.innerHTML = picture(zone?.photo, 'Ảnh tổng quan khu vực', zone?.photo === '/library.png' ? 'Ảnh minh họa khu vực' : 'Ảnh khu vực')
+      + '<div class="detail-body"><h2>' + esc(zone?.name || 'Chi tiết chỗ ngồi') + '</h2><p>Chọn một chỗ để xem thông tin.</p></div>';
+    return;
+  }
+  const description = seat.photo === '/library.png' ? 'Ảnh minh họa cho chỗ ' + seat.id : 'Ảnh chỗ ' + seat.id;
+  const chips = Object.entries(amenities).filter(([key]) => seat[key])
+    .map(([, [symbol, name]]) => '<span class="chip">' + icon(symbol) + name + '</span>').join('');
+  const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '">' + time(stamp) + '</button>').join('');
+  const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
+  detail.innerHTML = picture(seat.photo, description, seat.photo === '/library.png' ? 'Ảnh minh họa' : '')
+    + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
+    + '<p>' + esc(floor?.name) + ' · ' + esc(zone?.name) + '</p><div class="chips">' + chips
+    + (seat.capacity ? '<span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>' : '')
+    + (seat.board ? '<span class="chip">Bảng viết</span>' : '') + (seat.screen ? '<span class="chip">Màn hình</span>' : '') + '</div>' + latest
+    + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống trong ngày</summary><div>'
+      + (slots || '<p>Không còn khung trống.</p>') + '</div></details>' : '')
+    + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
+      + picture(zone.photo, 'Ảnh khu ' + zone.name, zone.photo === '/library.png' ? 'Ảnh minh họa' : '') + '</details>' : '')
+    + '<button id="reserve" class="button" type="button"' + (seat.status === 'free' ? '' : ' disabled') + '>'
+    + (state.walking ? 'Xác nhận xếp chỗ' : 'Đặt chỗ này') + icon('arrow') + '</button>'
+    + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
+      : '<div class="detail-actions"><button class="button secondary" id="favorite-seat" type="button" aria-pressed="'
+        + state.favoriteIds.has(seat.id) + '">' + (state.favoriteIds.has(seat.id) ? 'Bỏ yêu thích' : 'Lưu yêu thích')
+        + '</button><button class="button secondary" id="issue-seat" type="button">Báo sự cố</button></div>') + '</div>';
+  $('#reserve').onclick = () => confirmBooking(seat);
+  const block = $('#block-seat');
+  if (block) block.onclick = () => blockSeat(seat);
+  const favorite = $('#favorite-seat');
+  if (favorite) favorite.onclick = () => {
+    const toggle = async () => {
+      try {
+        await api('/api/personal/favorite', 'POST', { seat_id: seat.id, remove: state.favoriteIds.has(seat.id) });
+        await refreshPersonal(true);
+      } catch (error) { toast(error.message, true); }
+    };
+    if (state.catalog.viewer) void toggle();
+    else signIn(() => void toggle());
+  };
+  const issue = $('#issue-seat');
+  if (issue) issue.onclick = () => state.catalog.viewer ? reportIssue(seat) : signIn(() => reportIssue(seat));
+  if (seat.status !== 'free' && !state.walking) {
+    const similar = state.seats.filter(candidate => candidate.zone_id === seat.zone_id && candidate.status === 'free'
+      && Boolean(candidate.capacity) === Boolean(seat.capacity)).sort((a, b) => {
+        const match = item => Object.keys(amenities).filter(key => item[key] && seat[key]).length;
+        return match(b) - match(a);
+      }).slice(0, 3);
+    if (similar.length) {
+      detail.querySelector('.detail-body').insertAdjacentHTML('beforeend', '<div class="slot-preview"><p>Chỗ tương tự còn trống</p><div>'
+        + similar.map(item => '<button type="button" class="button secondary" data-similar="' + esc(item.id) + '">' + esc(item.id) + '</button>').join('')
+        + '</div></div>');
+      detail.querySelectorAll('[data-similar]').forEach(button => button.onclick = () => { state.seat = button.dataset.similar; renderMap(); });
+    }
+  }
+  detail.querySelectorAll('[data-slot]').forEach(button => button.onclick = () => {
+    const stamp = Number(button.dataset.slot);
+    if (![...$('#start').options].some(option => Number(option.value) === stamp)) {
+      $('#duration').value = state.catalog.rules.min_minutes;
+      populateTime();
+    }
+    $('#start').value = stamp;
+    void refreshAvailability();
+  });
+}
+
+function confirmBooking(seat) {
+  if (!state.catalog.viewer) return signIn(() => {
+    const current = state.seats.find(item => item.id === seat.id);
+    if (current?.status === 'free') confirmBooking(current);
+  });
+  const times = slot();
+  if (!times || !state.last) return;
+  const walking = state.walking;
+  const floor = state.catalog.floors.find(item => item.id === seat.floor_id);
+  const confirmation = walking ? 'Xác nhận xếp chỗ' : 'Xác nhận đặt chỗ';
+  const target = $('#walk-code').value.trim();
+  dialog(confirmation, '<div class="notice"><strong>' + esc(seat.id) + ' · ' + esc(floor?.name)
+    + '</strong><p>' + period(state.last.starts, state.last.ends) + '</p>'
+    + (walking ? '<p>' + esc(target || $('#walk-guest').value.trim() || 'Khách thư viện') + '</p>' : '') + '</div>'
+    + '<form>' + (seat.capacity ? '<label>Số người (tối đa ' + seat.capacity + ')<input name="members" type="number" min="1" max="'
+      + seat.capacity + '" value="2" required></label>' : '')
+    + '<p class="error" role="alert"></p><button class="button" type="submit">' + confirmation + '</button></form>');
+  modalForm(async data => {
+    const body = walking ? { kind: 'walkin', minutes: times.minutes, student_code: target, guest: $('#walk-guest').value }
+      : { kind: 'online', ...times };
+    const booking = await api('/api/bookings', 'POST', { ...body, seat_id: seat.id, members: Number(data.get('members')) });
+    void refreshAvailability();
+    if (walking) {
+      modal.close();
+      toast('Đã xếp chỗ ' + seat.id + ' đến ' + time(booking.ends) + '.');
+      void refreshAgenda();
+    } else {
+      dialog('Đặt chỗ thành công', '<div class="notice"><strong>' + esc(seat.id) + '</strong><p>'
+        + period(booking.starts, booking.ends) + '</p></div><p>Đến quầy thủ thư để xác nhận check-in trong '
+        + state.catalog.rules.grace_minutes + ' phút kể từ giờ bắt đầu.</p><a class="button" id="view-own" href="#cho-cua-toi">Xem Chỗ của tôi</a>');
+      $('#view-own').onclick = () => modal.close();
+    }
+  });
+}
+
+function reportIssue(seat) {
+  dialog('Báo sự cố · ' + seat.id, '<form><label>Loại sự cố<select name="category"><option value="seat">Ghế hỏng</option>'
+    + '<option value="outlet">Ổ cắm hỏng</option><option value="photo">Ảnh sai</option></select></label>'
+    + '<label>Mô tả<input name="detail" maxlength="500" required></label><p class="error" role="alert"></p>'
+    + '<button class="button" type="submit">Gửi báo cáo</button></form>');
+  modalForm(async values => {
+    await api('/api/personal/issue', 'POST', { ...Object.fromEntries(values), seat_id: seat.id });
+    modal.close();
+    toast('Đã gửi báo cáo cho thủ thư.');
+  });
+}
+
+function blockSeat(seat) {
+  const now = Date.now();
+  const localInput = stamp => new Date(stamp + 420 * minute).toISOString().slice(0, 16);
+  dialog('Tạm ngưng ' + seat.id, '<form><label>Từ lúc<input type="datetime-local" name="start" value="' + localInput(now)
+    + '" required></label><label>Đến lúc<input type="datetime-local" name="end" value="' + localInput(now + 60 * minute)
+    + '" required></label><p class="error" role="alert"></p><button class="button" type="submit">Lưu khung tạm ngưng</button></form>');
+  modalForm(async data => {
+    await api('/api/bookings', 'POST', { kind: 'block', seat_id: seat.id,
+      starts: Date.parse(data.get('start') + ':00+07:00'), ends: Date.parse(data.get('end') + ':00+07:00') });
+    modal.close();
+    toast('Đã lưu khung tạm ngưng.');
+    void refreshAvailability();
+    void refreshAgenda();
+  });
+}
+
+const actionLabels = { checkin: 'Xác nhận check-in', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
+  extend: 'Gia hạn', move: 'Đổi chỗ' };
+
+function record(item, dispatch) {
+  const actions = [];
+  if (item.status === 'reserved') {
+    if (dispatch || Date.now() < item.starts) actions.push('cancel');
+    if (dispatch && Date.now() >= item.starts) actions.push('checkin');
+  }
+  if (item.status === 'active') actions.push('release');
+  if (['active','reserved'].includes(item.status)) {
+    actions.push('extend');
+    if (dispatch) actions.push('move');
+  }
+  if (item.status === 'blocked' && dispatch) actions.push('cancel');
+  const name = dispatch ? item.name || item.guest : null;
+  return '<article class="record panel"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
+    + '</h3>' + badge(item.status) + '</div><p class="muted">' + period(item.starts, item.ends)
+    + (name ? ' · ' + esc(name) + (item.student_code ? ' (' + esc(item.student_code) + ')' : '') : '')
+    + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '') + '</p>'
+    + (actions.length ? '<div class="actions">' + actions.map(action => '<button class="button secondary" type="button" data-record="'
+      + item.id + '" data-action="' + action + '">' + actionLabels[action] + '</button>').join('') + '</div>' : '') + '</article>';
+}
+
+async function refreshAgenda() {
+  const dispatch = state.page === 'dieu-phoi';
+  const mine = state.page === 'cho-cua-toi';
+  if ((!dispatch && !mine) || !state.catalog?.viewer) return;
+  const request = ++state.agendaRequests;
+  const records = $('#records');
+  if (!records) return;
+  try {
+    const items = await api('/api/bookings?' + (mine ? 'mine=1' : 'date=' + encodeURIComponent($('#agenda-date').value)));
+    if (request !== state.agendaRequests || records !== $('#records')) return;
+    records.innerHTML = items.length ? items.map(item => record(item, dispatch)).join('')
+      : '<div class="panel empty">Chưa có lượt sử dụng.</div>';
+    records.onclick = event => {
+      const button = event.target.closest('[data-record]');
+      if (button) editRecord(items.find(item => item.id === Number(button.dataset.record)), button.dataset.action);
+    };
+  } catch (error) {
+    if (request === state.agendaRequests) records.textContent = error.message;
+  }
+}
+
+async function refreshPersonal(redraw = false) {
+  const request = ++state.personalRequest;
+  if (!state.catalog?.viewer) {
+    state.favoriteIds.clear();
+    return;
+  }
+  if (state.page !== 'cho-cua-toi' && state.page !== 'dat-cho') return;
+  try {
+    const data = await api('/api/personal');
+    if (request !== state.personalRequest) return;
+    const previous = state.favoriteIds;
+    state.favoriteIds = new Set(data.favorites.map(item => item.seat_id));
+    if (state.page === 'cho-cua-toi') {
+      personalPanel($('#personal'), data, { api, toast, esc, time, dateLabel, period,
+        refresh: () => Promise.all([refreshPersonal(), refreshAgenda()]), openSeat: item => {
+          state.floor = item.floor_id;
+          state.zone = item.zone_id;
+          state.seat = item.seat_id;
+          populateAreas();
+          location.hash = '#dat-cho';
+        } });
+    }
+    if (state.page === 'dat-cho' && (redraw || previous.size !== state.favoriteIds.size
+      || [...previous].some(id => !state.favoriteIds.has(id)))) renderMap();
+  } catch (error) {
+    if ($('#personal') && state.page === 'cho-cua-toi') $('#personal').textContent = error.message;
+  }
+}
+
+function editRecord(item, action) {
+  let fields = '';
+  if (action === 'extend') {
+    const options = [];
+    const rule = state.catalog.rules;
+    for (let extra = rule.step_minutes; extra <= rule.max_minutes; extra += rule.step_minutes) {
+      options.push('<option value="' + extra + '">' + extra + ' phút</option>');
+    }
+    fields = '<label>Thời lượng gia hạn<select name="minutes">' + options.join('') + '</select></label>';
+  }
+  if (action === 'move') fields = '<label>Mã chỗ mới<input name="seat_id" placeholder="VD: T2-A01" required></label>';
+  dialog(actionLabels[action], '<p>' + esc(item.seat_id) + ' · ' + period(item.starts, item.ends)
+    + '</p><form>' + fields + '<p class="error" role="alert"></p><button class="button" type="submit">' + actionLabels[action] + '</button></form>');
+  modalForm(async data => {
+    await api('/api/bookings/' + item.id, 'PATCH', { action, minutes: Number(data.get('minutes')), seat_id: data.get('seat_id')?.trim().toUpperCase() });
+    modal.close();
+    toast('Đã cập nhật lượt sử dụng.');
+    void refreshAgenda();
+    void refreshAvailability();
+  });
+}
+
+function route() {
+  if (!state.catalog) return;
+  const user = state.catalog.viewer;
+  let page = location.hash.slice(1);
+  const qr = /^check-in=([a-f0-9]{40})$/.exec(page);
+  if (!(page in pages)) page = 'dat-cho';
+  if (page === 'dieu-phoi' && (!user || user.role === 'student')) page = 'dat-cho';
+  if (page === 'quan-tri' && (!user || user.role === 'student')) page = 'dat-cho';
+  state.page = page;
+  state.requests++;
+  state.agendaRequests++;
+  state.walking = false;
+  $('#walkin').hidden = true;
+  $('.filter-panel').hidden = false;
+  $('.hero').hidden = page !== 'dat-cho';
+  $('#crumb').textContent = pages[page];
+  document.querySelectorAll('nav [data-page]').forEach(link => {
+    if (link.dataset.page === page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  const other = $('#other-page');
+  $('#booking-page').hidden = !['dat-cho','dieu-phoi'].includes(page);
+  other.hidden = page === 'dat-cho';
+  other.innerHTML = '';
+  other.className = '';
+  $('.work-heading')?.remove();
+  if (page === 'dieu-phoi') {
+    $('#booking-page').insertAdjacentHTML('afterbegin', '<div class="page-heading work-heading"><h1>Điều phối chỗ ngồi</h1>'
+      + '<button class="button" id="walk-start" type="button">Xếp chỗ trực tiếp</button></div>');
+    $('#walk-start').onclick = () => {
+      state.walking = !state.walking;
+      $('#walkin').hidden = !state.walking;
+      $('.filter-panel').hidden = state.walking;
+      $('#walk-start').textContent = state.walking ? 'Quay về lịch đặt' : 'Xếp chỗ trực tiếp';
+      void refreshAvailability();
+    };
+    other.className = 'staff-agenda';
+    other.innerHTML = '<div class="page-heading"><h2>Lịch sử dụng</h2><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
+      + zoneDate(state.catalog.now) + '"></label></div><div id="records" class="records"></div><div id="staff-tools" class="supplement-grid"></div>';
+    $('#agenda-date').onchange = () => void refreshAgenda();
+    staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now), block: id => blockSeat({ id }) });
+  } else if (page === 'cho-cua-toi') {
+    other.innerHTML = '<div class="page-heading"><h1>Chỗ của tôi</h1></div>'
+      + (user ? '<div class="notice">Đến quầy thủ thư để check-in trong ' + state.catalog.rules.grace_minutes
+        + ' phút kể từ giờ bắt đầu.</div><br><div id="records" class="records"></div><div id="personal" class="supplement-grid"></div>'
+        : '<div class="panel record"><p>Đăng nhập để xem và quản lý lượt đặt của bạn.</p><div><button id="own-login" class="button">Đăng nhập</button></div></div>');
+    if (!user) $('#own-login').onclick = () => signIn();
+  } else if (page === 'quan-tri') {
+    void showAdmin(other, state.catalog, { api, toast, esc, clockLabel, checked, selectedIf, time, dateLabel, loadCatalog });
+  }
+  void refreshAvailability();
+  void refreshAgenda();
+  void refreshPersonal();
+  if (qr) showCheckIn(qr[1]);
+}
+
+function showCheckIn(token) {
+  if (!state.catalog.viewer) {
+    dialog('Check-in tại chỗ', '<p>Đăng nhập bằng tài khoản đã đặt chỗ để tiếp tục.</p>'
+      + '<button class="button" id="login-check-in" type="button">Đăng nhập</button>');
+    $('#login-check-in').onclick = () => signIn();
+    return;
+  }
+  dialog('Check-in tại chỗ', '<p>Xác nhận rằng bạn đã đến chỗ đặt.</p><form><p class="error" role="alert"></p>'
+    + '<button class="button" type="submit">Xác nhận check-in</button></form>');
+  modalForm(async () => {
+    const booking = await api('/api/check-in', 'POST', { token });
+    modal.close();
+    location.hash = '#cho-cua-toi';
+    toast('Đã check-in tại chỗ ' + booking.seat_id + '.');
+  });
+}
+function queueRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    try {
+      await loadCatalog();
+      if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || state.catalog.viewer.role === 'student'))) route();
+      await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal()]);
+    } catch {
+      connection(false);
+    }
+  }, 120);
+}
+
+document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
+window.addEventListener('hashchange', route);
+window.addEventListener('offline', () => connection(false));
+$('#date').onchange = $('#duration').onchange = () => { populateTime(); void refreshAvailability(); };
+$('#start').onchange = $('#walk-duration').onchange = () => void refreshAvailability();
+$('#wait-button').onclick = () => {
+  const open = () => {
+    const times = slot();
+    if (!times) return;
+    const zone = state.catalog.zones.find(item => item.id === state.zone);
+    if (!zone) return;
+    dialog('Vào danh sách chờ', '<p>' + esc(zone.name) + ' · ' + period(times.starts, times.ends)
+      + '</p><p>Thư viện sẽ thông báo tại Chỗ của tôi khi giữ được chỗ phù hợp.</p>'
+      + '<form><p class="error" role="alert"></p><button class="button" type="submit">Tham gia danh sách chờ</button></form>');
+    modalForm(async () => {
+      await api('/api/personal/wait', 'POST', { ...times, zone_id: zone.id });
+      modal.close();
+      toast('Đã tham gia danh sách chờ.');
+    });
+  };
+  if (state.catalog.viewer) open(); else signIn(open);
+};
+$('#walk-code').oninput = () => { $('#student-result').textContent = ''; };
+$('#student-lookup').onclick = async () => {
+  const code = $('#walk-code').value.trim();
+  if (!code) { $('#student-result').textContent = 'Nhập mã sinh viên cần tra cứu.'; return; }
+  try {
+    const student = await api('/api/student?code=' + encodeURIComponent(code));
+    if ($('#walk-code').value.trim() === code) $('#student-result').textContent = student.name + ' · ' + student.student_code;
+  } catch (error) {
+    if ($('#walk-code').value.trim() === code) $('#student-result').textContent = error.message;
+  }
+};
+$('#floors').onclick = event => {
+  const button = event.target.closest('[data-floor]');
+  if (!button) return;
+  state.floor = Number(button.dataset.floor);
+  populateAreas();
+  renderMap();
+  $('#floors [aria-pressed=true]')?.focus({ preventScroll: true });
+};
+$('#zone').onchange = () => { state.zone = Number($('#zone').value); state.seat = null; renderMap(); };
+$('.amenity-filters').onchange = () => renderMap();
+$('#map-content').onclick = event => {
+  const button = event.target.closest('[data-seat]');
+  if (!button) return;
+  state.seat = button.dataset.seat;
+  renderMap();
+  if (matchMedia('(max-width: 660px)').matches) $('#detail').scrollIntoView({ block: 'nearest' });
+};
+for (const display of ['map','list']) $('#' + display + '-mode').onclick = () => {
+  state.view = display;
+  for (const option of ['map','list']) {
+    const button = $('#' + option + '-mode');
+    button.classList.toggle('active', option === display);
+    button.setAttribute('aria-pressed', String(option === display));
+  }
+  renderMap();
+};
+
+try {
+  await loadCatalog();
+  route();
+} catch (error) {
+  toast(error.message, true);
+}
+const stream = new EventSource('/api/events');
+stream.onopen = () => { connection(true); queueRefresh(); };
+stream.onerror = () => connection(false);
+stream.addEventListener('change', queueRefresh);
+setInterval(() => { if (state.walking || state.page === 'dieu-phoi' || state.page === 'cho-cua-toi') queueRefresh(); }, 30_000);

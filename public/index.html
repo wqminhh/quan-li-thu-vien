@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Xem sơ đồ thư viện, chọn chỗ ngồi và quản lý lịch đặt.">
+  <meta name="theme-color" content="#142c43">
+  <title>Đặt chỗ ngồi · Thư viện trường</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung</a>
+  <aside class="sidebar">
+    <a class="brand" href="#dat-cho"><span class="brand-mark" data-icon="book"></span><span><strong>Thư viện trường</strong><small>Hệ thống đặt chỗ ngồi</small></span></a>
+    <nav aria-label="Điều hướng chính">
+      <a href="#dat-cho" data-page="dat-cho"><span data-icon="map"></span>Đặt chỗ ngồi</a>
+      <a href="#cho-cua-toi" data-page="cho-cua-toi"><span data-icon="calendar"></span>Chỗ của tôi</a>
+      <a href="#dieu-phoi" data-page="dieu-phoi" hidden><span data-icon="users"></span>Điều phối</a>
+      <a href="#quan-tri" data-page="quan-tri" hidden><span data-icon="settings"></span>Quản trị</a>
+    </nav>
+    <div class="sidebar-foot"><span data-icon="clock"></span><div><strong>Giờ mở cửa</strong><small id="sidebar-hours">Đang tải…</small></div></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span class="breadcrumb"><span data-icon="home"></span><span>Thư viện</span><span class="sep">/</span><strong id="crumb">Đặt chỗ ngồi</strong></span>
+      <div class="header-actions"><span id="connection" class="connection"><i></i><span>Đang kết nối</span></span><button id="account" class="button secondary" type="button"><span data-icon="user"></span>Đăng nhập</button></div>
+    </header>
+    <main id="main" class="main">
+      <div id="booking-page">
+        <section class="hero" aria-labelledby="booking-title" data-enter>
+          <div class="hero-image" role="img" aria-label="Ảnh minh họa khu đọc sách với bàn gỗ và cửa sổ"></div>
+          <span class="hero-credit">Ảnh minh họa</span>
+          <div class="hero-copy"><span class="hero-eyebrow"><span data-icon="book"></span> KHÔNG GIAN HỌC TẬP</span><h1 id="booking-title">Đặt chỗ ngồi<br>tại thư viện</h1><p>Chọn khung giờ, xem ảnh và giữ chỗ cho buổi học tiếp theo.</p></div>
+        </section>
+        <section class="filter-panel panel" aria-label="Khung giờ đặt chỗ">
+          <div class="filter-heading"><span class="filter-icon" data-icon="calendar"></span><div><h2>Thời gian sử dụng</h2><p>Chọn khung giờ bạn muốn giữ chỗ</p></div></div>
+          <div class="fields">
+            <label>Ngày sử dụng<select id="date" required></select></label>
+            <label>Giờ bắt đầu<select id="start" required></select></label>
+            <label>Thời lượng<select id="duration"></select></label>
+          </div>
+        </section>
+        <div id="walkin" class="walkin panel" hidden>
+          <div><h2>Xếp chỗ trực tiếp</h2><p>Chọn thời lượng, nhập mã sinh viên hoặc để trống để tạo lượt khách.</p></div>
+          <div class="fields"><label>Mã sinh viên<input id="walk-code" placeholder="VD: SV001"></label><label>Tên khách (tùy chọn)<input id="walk-guest" maxlength="80"></label><label>Thời lượng<select id="walk-duration"></select></label></div>
+          <div class="lookup"><button class="button secondary" id="student-lookup" type="button">Tìm sinh viên</button><p id="student-result" aria-live="polite"></p></div>
+        </div>
+        <div class="booking-layout">
+          <section class="map-panel panel" aria-labelledby="map-title">
+            <div class="map-title"><div><h2 id="map-title">Sơ đồ chỗ ngồi</h2><p id="map-period">Đang tải khung giờ…</p></div><div class="view-toggle" aria-label="Cách hiển thị"><button id="map-mode" class="active" type="button" aria-label="Sơ đồ" aria-pressed="true" data-icon="grid"></button><button id="list-mode" type="button" aria-label="Danh sách" aria-pressed="false" data-icon="list"></button></div></div>
+            <div class="map-controls"><div id="floors" class="floors" aria-label="Chọn tầng"></div><label class="zone-select"><span class="visually-hidden">Khu vực</span><select id="zone"></select></label></div>
+            <div class="amenity-filters" aria-label="Tiện ích"><label><input type="checkbox" value="outlet"><span data-icon="bolt"></span> Ổ cắm</label><label><input type="checkbox" value="window"><span data-icon="sun"></span> Gần cửa sổ</label><label><input type="checkbox" value="accessible"><span data-icon="access"></span> Dễ tiếp cận</label></div>
+            <div id="map-content" class="map-content" aria-busy="true"></div>
+            <div id="legend" class="legend"></div>
+            <button id="wait-button" class="button secondary wait-button" type="button" hidden>Vào danh sách chờ</button>
+          </section>
+          <aside id="detail" class="detail panel" aria-label="Chi tiết chỗ ngồi"></aside>
+        </div>
+      </div>
+      <section id="other-page" hidden></section>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="modal-title"><div id="dialog-content"></div></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

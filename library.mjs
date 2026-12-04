@@ -1,0 +1,523 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { addExtras } from './extras.mjs';
+
+const minute = 60_000;
+const day = 1_440 * minute;
+const offset = 420 * minute;
+const busy = "status IN ('reserved','active','blocked')";
+const policyFields = ['advance_days', 'min_minutes', 'max_minutes', 'step_minutes', 'grace_minutes', 'guests'];
+export const zoneDate = time => new Date(time + offset).toISOString().slice(0, 10);
+const dayStart = date => Date.parse(date + 'T00:00:00+07:00');
+
+export class Problem extends Error {
+  constructor(status, message, extras = {}) {
+    super(message);
+    this.status = status;
+    this.extras = extras;
+  }
+}
+
+function requireValue(condition, message, status = 400) {
+  if (!condition) throw new Problem(status, message);
+}
+
+function clean(value, limit = 80) {
+  return typeof value === 'string' ? value.trim().slice(0, limit) : '';
+}
+
+const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const validTime = value => integer(value, 0, 4_102_444_800_000);
+const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && validTime(dayStart(value)) && zoneDate(dayStart(value)) === value;
+const flag = value => value === true || value === 1 ? 1 : 0;
+const digest = (password, salt) => scryptSync(password, salt, 64).toString('hex');
+const staff = user => user && user.role !== 'student';
+
+export function openLibrary(path, { demo = false, adminEmail, adminPassword, clock = Date.now } = {}) {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  const get = (sql, ...args) => db.prepare(sql).get(...args);
+  const all = (sql, ...args) => db.prepare(sql).all(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const settings = () => get('SELECT * FROM rules WHERE id=1');
+  const change = () => run('UPDATE revision SET value=value+1 WHERE id=1');
+
+  function transaction(callback) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = callback();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  function saveUser(email, name, code, role, password) {
+    requireValue(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && name && password.length >= 10,
+      'Nhập email hợp lệ, tên và mật khẩu ít nhất 10 ký tự.');
+    const salt = randomBytes(16).toString('hex');
+    run('INSERT INTO users(email,name,student_code,role,password) VALUES(?,?,?,?,?)',
+      email, name, code, role, salt + ':' + digest(password, salt));
+  }
+
+  const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate, enforceSlot, opening, settings });
+
+  transaction(() => {
+    if (demo && !get('SELECT id FROM floors LIMIT 1')) {
+      for (const floor of [1, 2]) {
+        run('INSERT INTO floors VALUES(?,?)', floor, 'Tầng ' + floor);
+        for (const [zoneIndex, letter, name, kind] of [[1, 'A', 'Khu yên tĩnh', 'quiet'], [2, 'B', 'Khu học nhóm', 'group']]) {
+          const id = (floor - 1) * 2 + zoneIndex;
+          run('INSERT INTO zones VALUES(?,?,?,?,?)', id, floor, name, kind, '/library.png');
+          for (let index = 0; index < 12; index++) {
+            run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,1)',
+              'T' + floor + '-' + letter + String(index + 1).padStart(2, '0'),
+              id, index % 6, Math.floor(index / 6), flag(index % 4 !== 2), flag(index < 6),
+              flag(index === 0 || index === 6), '/library.png');
+          }
+          if (kind === 'group') {
+            const room = 'T' + floor + '-P01';
+            run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,1)', room, id, 0, 2, 1, 0, 1, '/library.png');
+            run('INSERT INTO rooms VALUES(?,?,?,?)', room, floor === 1 ? 6 : 10, 1, flag(floor === 2));
+          }
+        }
+      }
+    }
+    if (demo && !get('SELECT id FROM users LIMIT 1')) {
+      saveUser('sinhvien@thu-vien.example', 'Nguyễn Minh Anh', 'SV001', 'student', 'ThuVien123!');
+      saveUser('sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student', 'ThuVien123!');
+      saveUser('thuthu@thu-vien.example', 'Lê Thu Hà', null, 'staff', 'ThuVien123!');
+      saveUser('admin@thu-vien.example', 'Quản trị thư viện', null, 'admin', 'ThuVien123!');
+    }
+    if (!demo && adminEmail && !get('SELECT id FROM users WHERE role=?', 'admin')) {
+      saveUser(adminEmail.toLowerCase().trim(), 'Quản trị thư viện', null, 'admin', adminPassword || '');
+    }
+  });
+
+  function login(email, password) {
+    const user = get('SELECT * FROM users WHERE email=? AND enabled=1', clean(email, 160).toLowerCase());
+    const [salt, expected] = (user?.password || '0000000000000000:' + '0'.repeat(128)).split(':');
+    const computed = digest(clean(password, 256), salt);
+    requireValue(timingSafeEqual(Buffer.from(computed, 'hex'), Buffer.from(expected, 'hex')) && user,
+      'Email hoặc mật khẩu không đúng.', 401);
+    const token = randomBytes(32).toString('hex');
+    run('INSERT INTO sessions VALUES(?,?,?)', token, user.id, clock() + 7 * day);
+    return token;
+  }
+
+  function viewer(token) {
+    if (!token) return null;
+    return get(`SELECT u.id,u.name,u.role,u.email,u.student_code FROM sessions s JOIN users u ON u.id=s.user_id
+       WHERE s.token=? AND s.expires>? AND u.enabled=1`, token, clock()) || null;
+  }
+
+  function sweep(now = clock()) {
+    run(`UPDATE bookings SET status=CASE status WHEN 'reserved' THEN 'expired' ELSE 'completed' END
+       WHERE (status='reserved' AND (ends<=? OR starts+(SELECT grace_minutes FROM rules)*60000<=?))
+          OR (status IN ('active','blocked') AND ends<=?)`, now, now, now);
+    run('DELETE FROM sessions WHERE expires<=?', now);
+  }
+
+  function opening(date) {
+    if (get('SELECT date FROM holidays WHERE date=?', date)) return null;
+    return get('SELECT opens,closes FROM hours WHERE day=?', new Date(dayStart(date) + offset).getUTCDay());
+  }
+
+  function insideHours(start, end) {
+    const date = zoneDate(start);
+    const startOfDay = dayStart(date);
+    const hours = opening(date);
+    return hours && start >= startOfDay + hours.opens * minute && end <= startOfDay + hours.closes * minute;
+  }
+
+  function enforceSlot(start, end, now, kind) {
+    const rule = settings();
+    requireValue(validTime(start) && validTime(end) && end > start, 'Khung giờ không hợp lệ.');
+    if (kind === 'block') {
+      requireValue(end > now && start >= Math.floor(now / minute) * minute, 'Chọn khung tạm ngưng từ thời điểm hiện tại.');
+      return;
+    }
+    requireValue(integer((end - start) / minute, rule.min_minutes, rule.max_minutes)
+      && ((end - start) / minute) % rule.step_minutes === 0, 'Thời lượng nằm ngoài giới hạn đặt chỗ.');
+    if (kind === 'online') {
+      requireValue(start >= now && ((start - dayStart(zoneDate(start))) / minute) % rule.step_minutes === 0,
+        'Chọn giờ bắt đầu trong tương lai theo bước ' + rule.step_minutes + ' phút.');
+      requireValue(dayStart(zoneDate(start)) <= dayStart(zoneDate(now)) + rule.advance_days * day,
+        'Ngày đặt vượt quá số ngày đặt trước.');
+    }
+    requireValue(insideHours(start, end), 'Khung giờ nằm ngoài giờ mở cửa hoặc rơi vào ngày nghỉ.');
+  }
+
+  function available(params) {
+    const now = clock();
+    const starts = params.mode === 'live' ? now : params.starts;
+    const ends = params.mode === 'live' ? now + params.minutes * minute : params.ends;
+    requireValue(validTime(starts) && validTime(ends) && ends > starts && ends - starts <= day,
+      'Khung giờ xem sơ đồ không hợp lệ.');
+    const date = zoneDate(starts);
+    const hours = opening(date);
+    const close = hours ? dayStart(date) + hours.closes * minute : null;
+    const seats = all(`SELECT s.*, z.floor_id,r.capacity,r.board,r.screen FROM seats s JOIN zones z ON z.id=s.zone_id
+      LEFT JOIN rooms r ON r.seat_id=s.id
+      WHERE s.published=1 ORDER BY s.y,s.x,s.id`);
+    const conflicts = all(`SELECT seat_id,status,starts,ends FROM bookings WHERE ${busy}
+      AND starts<? AND ends>? ORDER BY starts`, Math.max(ends, close || ends), Math.min(starts, Math.max(now, dayStart(date))));
+    const bySeat = new Map();
+    for (const booking of conflicts) {
+      if (!bySeat.has(booking.seat_id)) bySeat.set(booking.seat_id, []);
+      bySeat.get(booking.seat_id).push(booking);
+    }
+    const rank = { blocked: 3, active: 2, reserved: 1 };
+    const rule = settings();
+    for (const seat of seats) {
+      const schedule = bySeat.get(seat.id) || [];
+      seat.status = seat.availableUntil = null;
+      const overlap = schedule.filter(booking => booking.starts < ends && booking.ends > starts);
+      const effective = booking => booking.status === 'active' && booking.starts <= now && booking.ends > now ? 'active'
+        : booking.status === 'blocked' ? 'blocked' : 'reserved';
+      for (const booking of overlap) {
+        const state = effective(booking);
+        if (!seat.status || rank[state] > rank[seat.status]) seat.status = state;
+      }
+      seat.status ||= insideHours(starts, ends) ? 'free' : 'closed';
+      if (close && hours && starts >= dayStart(date) + hours.opens * minute) {
+        const limit = Math.min(close, schedule.find(item => item.ends > starts)?.starts ?? close);
+        seat.availableUntil = limit > starts ? limit : null;
+      }
+      seat.slots = [];
+      if (hours && close) {
+        for (let slot = hours.opens; slot < hours.closes; slot++) {
+          if (slot % rule.step_minutes !== 0) continue;
+          const time = dayStart(date) + slot * minute;
+          const end = time + rule.min_minutes * minute;
+          if (time >= Math.max(now, dayStart(date))
+            && end <= close && !schedule.some(item => item.starts < end && item.ends > time)) {
+            seat.slots.push(time);
+          }
+        }
+      }
+    }
+    return { starts, ends, seats };
+  }
+
+  function audit(actor, id, action, before, after) {
+    if (staff(actor)) run('INSERT INTO audit(actor,booking_id,action,at,before_state,after_state) VALUES(?,?,?,?,?,?)',
+      actor.id, id, action, clock(), before ? JSON.stringify(before) : null, JSON.stringify(after));
+  }
+
+  function booking(actor, body) {
+    requireValue(actor, 'Đăng nhập để tiếp tục.', 401);
+    const kind = body.kind || 'online';
+    requireValue(['online','walkin','block'].includes(kind), 'Loại lượt không hợp lệ.');
+    requireValue(kind === 'online' || staff(actor), 'Bạn không có quyền điều phối.', 403);
+    const seat = get('SELECT * FROM seats WHERE id=? AND published=1', clean(body.seat_id));
+    requireValue(seat, 'Chỗ này chưa được đưa vào phục vụ.', 404);
+    const now = clock();
+    const start = kind === 'walkin' ? now : body.starts;
+    const end = kind === 'walkin' ? start + body.minutes * minute : body.ends;
+    let userId = kind === 'online' ? actor.id : null;
+    let guest = null;
+    if (kind === 'walkin') {
+      const code = clean(body.student_code).toUpperCase();
+      if (code) {
+        userId = get("SELECT id FROM users WHERE student_code=? AND enabled=1 AND role='student'", code)?.id;
+        requireValue(userId, 'Không tìm thấy sinh viên theo mã đã nhập.', 404);
+      } else {
+        requireValue(settings().guests, 'Thư viện đang tắt lượt dành cho khách.');
+        guest = clean(body.guest) || 'Khách thư viện';
+      }
+    }
+    enforceSlot(start, end, now, kind);
+    const room = get('SELECT capacity FROM rooms WHERE seat_id=?', seat.id);
+    if (room && kind !== 'block') requireValue(integer(body.members, 1, room.capacity), 'Nhập số người trong sức chứa của phòng.');
+    const status = { online: 'reserved', walkin: 'active', block: 'blocked' }[kind];
+    try {
+      return transaction(() => {
+        sweep(now);
+        const id = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created) VALUES(?,?,?,?,?,?,?,?)',
+          seat.id, userId, guest, kind, status, start, end, now).lastInsertRowid;
+        const result = get('SELECT * FROM bookings WHERE id=?', id);
+        if (room && kind !== 'block') run('INSERT INTO room_groups VALUES(?,?)', id, body.members);
+        if (kind === 'walkin') run('INSERT INTO visits VALUES(?,?)', id, now);
+        audit(actor, id, kind, null, result);
+        extras.bookingNotice(result, kind);
+        return result;
+      });
+    } catch (error) {
+      if (!error.message.includes('seat_overlap')) throw error;
+      const suggestions = kind === 'block' ? [] : available({ starts: start, ends: end }).seats
+        .filter(candidate => candidate.zone_id === seat.zone_id && candidate.status === 'free'
+          && (room ? candidate.capacity >= body.members : !candidate.capacity))
+        .slice(0, 4).map(candidate => candidate.id);
+      throw new Problem(409, 'Chỗ vừa có thay đổi và không còn trống trong khung giờ này.', { suggestions });
+    }
+  }
+
+  function editBooking(actor, id, body) {
+    requireValue(actor, 'Đăng nhập để tiếp tục.', 401);
+    const now = clock();
+    sweep(now);
+    return transaction(() => {
+      const before = get('SELECT * FROM bookings WHERE id=?', id);
+      requireValue(before && (staff(actor) || before.user_id === actor.id), 'Không tìm thấy lượt đặt.', 404);
+      const { action } = body;
+      const { status, kind, starts, ends } = before;
+      const hold = get("SELECT id FROM waitlist WHERE booking_id=? AND state='offered'", id);
+      requireValue(!hold || (staff(actor) && action === 'cancel'), 'Xác nhận hoặc hủy chỗ giữ từ danh sách chờ trước.', 409);
+      switch (action) {
+        case 'cancel':
+          requireValue((status === 'reserved' && (staff(actor) || now < starts))
+            || (status === 'blocked' && staff(actor)), 'Không thể hủy lượt này.');
+          run("UPDATE bookings SET status='cancelled' WHERE id=?", id);
+          if (hold) run("UPDATE waitlist SET state='cancelled' WHERE id=?", hold.id);
+          break;
+        case 'checkin':
+          requireValue(staff(actor), 'Chỉ thủ thư có thể xác nhận check-in.', 403);
+          requireValue(status === 'reserved' && now >= starts && now < ends, 'Lượt đặt chưa đến giờ hoặc đã quá hạn check-in.');
+          run("UPDATE bookings SET status='active' WHERE id=?", id);
+          run('INSERT INTO visits VALUES(?,?)', id, now);
+          break;
+        case 'release':
+          requireValue(status === 'active', 'Lượt này chưa được sử dụng hoặc đã kết thúc.');
+          run("UPDATE bookings SET status='released',ends=? WHERE id=?", Math.max(starts + 1, now), id);
+          break;
+        case 'extend': {
+          requireValue(status === 'active' || status === 'reserved', 'Không thể gia hạn lượt này.');
+          const extra = body.minutes;
+          const rule = settings();
+          requireValue(integer(extra, rule.step_minutes, rule.max_minutes) && extra % rule.step_minutes === 0,
+            'Thời lượng gia hạn không hợp lệ.');
+          const nextEnd = ends + extra * minute;
+          requireValue((nextEnd - (before.first_start ?? starts)) / minute <= rule.max_minutes && insideHours(starts, nextEnd),
+            'Gia hạn vượt thời lượng tối đa hoặc giờ mở cửa.');
+          run('UPDATE bookings SET ends=? WHERE id=?', nextEnd, id);
+          break;
+        }
+        case 'move': {
+          requireValue(staff(actor), 'Chỉ thủ thư có thể chuyển chỗ.', 403);
+          requireValue(status === 'active' || status === 'reserved', 'Lượt này không thể chuyển chỗ.');
+          const target = get('SELECT id FROM seats WHERE id=? AND published=1', clean(body.seat_id));
+          requireValue(target && target.id !== before.seat_id, 'Chọn một chỗ khác đang phục vụ.');
+          const group = get('SELECT members FROM room_groups WHERE booking_id=?', id);
+          const room = get('SELECT capacity FROM rooms WHERE seat_id=?', target.id);
+          requireValue(group ? room && room.capacity >= group.members : !room, 'Chọn chỗ cùng loại và đủ sức chứa.');
+          if (status === 'active' && now > starts) {
+            // Clip the original row and create the replacement within the same write transaction.
+            // If the replacement conflicts, rollback restores the original booking and seat.
+            run("UPDATE bookings SET status='released',ends=? WHERE id=?", now, id);
+            const replacement = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created,first_start) VALUES(?,?,?,?,?,?,?,?,?)',
+              target.id, before.user_id, before.guest, kind, status, now, ends, before.created, before.first_start ?? starts).lastInsertRowid;
+            const moved = get('SELECT * FROM bookings WHERE id=?', replacement);
+            run('INSERT INTO visits VALUES(?,?)', replacement, now);
+            if (group) run('INSERT INTO room_groups VALUES(?,?)', replacement, group.members);
+            audit(actor, id, action, before, moved);
+            extras.bookingNotice(moved, action, id, before.seat_id + ' → ' + moved.seat_id);
+            return moved;
+          }
+          run('UPDATE bookings SET seat_id=? WHERE id=?', target.id, id);
+          break;
+        }
+        default: throw new Problem(400, 'Thao tác không hợp lệ.');
+      }
+      const after = get('SELECT * FROM bookings WHERE id=?', id);
+      audit(actor, id, action, before, after);
+      if (staff(actor) && ['cancel','move'].includes(action)) extras.bookingNotice(after, action, id);
+      return after;
+    });
+  }
+
+  function admin(actor, type, body) {
+    requireValue(actor?.role === 'admin' || (staff(actor) && type === 'seat'), 'Bạn không có quyền quản lý mục này.', 403);
+    return transaction(() => {
+      let id;
+      const name = clean(body.name);
+      switch (type) {
+        case 'rules': {
+          const values = policyFields.map(key => body[key]);
+          const [advance, min, max, step, grace, guests] = values;
+          requireValue(integer(advance, 0, 90) && integer(step, 5, 120) && 1_440 % step === 0
+            && integer(min, step, 720) && integer(max, min, 720) && min % step === 0 && max % step === 0
+            && integer(grace, 1, 120) && integer(guests, 0, 1), 'Quy định đặt chỗ không hợp lệ.');
+          run('UPDATE rules SET advance_days=?,min_minutes=?,max_minutes=?,step_minutes=?,grace_minutes=?,guests=? WHERE id=1', ...values);
+          break;
+        }
+        case 'hours':
+          requireValue(integer(body.day, 0, 6), 'Ngày trong tuần không hợp lệ.');
+          if (body.closed) run('DELETE FROM hours WHERE day=?', body.day);
+          else {
+            requireValue(integer(body.opens, 0, 1439) && integer(body.closes, body.opens + 1, 1440), 'Giờ mở và đóng cửa không hợp lệ.');
+            run('INSERT INTO hours VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET opens=excluded.opens,closes=excluded.closes',
+              body.day, body.opens, body.closes);
+          }
+          break;
+        case 'holiday':
+          requireValue(validDate(body.date), 'Ngày nghỉ không hợp lệ.');
+          if (body.remove) run('DELETE FROM holidays WHERE date=?', body.date);
+          else {
+            requireValue(name, 'Nhập tên ngày nghỉ.');
+            run('INSERT OR REPLACE INTO holidays VALUES(?,?)', body.date, name);
+          }
+          break;
+        case 'floor':
+          requireValue(name, 'Nhập tên tầng.');
+          if (body.id) run('UPDATE floors SET name=? WHERE id=?', name, body.id);
+          else id = run('INSERT INTO floors(name) VALUES(?)', name).lastInsertRowid;
+          break;
+        case 'zone': {
+          requireValue(name && integer(body.floor_id, 1, 1_000_000) && ['quiet', 'group'].includes(body.kind), 'Nhập tầng, tên khu và loại khu.');
+          const photo = get('SELECT photo FROM zones WHERE id=?', body.id || 0)?.photo || null;
+          if (body.id) run('UPDATE zones SET floor_id=?,name=?,kind=? WHERE id=?', body.floor_id, name, body.kind, body.id);
+          else id = run('INSERT INTO zones(floor_id,name,kind,photo) VALUES(?,?,?,?)', body.floor_id, name, body.kind, photo).lastInsertRowid;
+          break;
+        }
+        case 'seat': {
+          const code = clean(body.id, 24).toUpperCase();
+          requireValue(/^[A-Z0-9]+(?:-[A-Z0-9]+)+$/.test(code) && integer(body.x, 0, 11)
+            && integer(body.y, 0, 11) && integer(body.zone_id, 1, 1_000_000), 'Mã ghế, khu hoặc vị trí không hợp lệ.');
+          const existing = get('SELECT photo,published FROM seats WHERE id=?', code);
+          const capacity = body.capacity ?? 0;
+          requireValue(capacity === 0 || (integer(capacity, 2, 50) && get("SELECT id FROM zones WHERE id=? AND kind='group'", body.zone_id)),
+            'Phòng nhóm cần thuộc khu học nhóm và có sức chứa từ 2 đến 50 người.');
+          const previousRoom = get('SELECT capacity FROM rooms WHERE seat_id=?', code);
+          if ((Boolean(previousRoom) !== Boolean(capacity) || (previousRoom && capacity < previousRoom.capacity)) && existing) {
+            requireValue(!get(`SELECT id FROM bookings WHERE seat_id=? AND ends>? AND ${busy} LIMIT 1`, code, clock()),
+              'Xử lý các lượt hiện có trước khi đổi loại chỗ hoặc giảm sức chứa.');
+          }
+          if (flag(body.published)) {
+            requireValue(existing?.photo?.startsWith('/media/') || (demo && existing?.photo === '/library.png'),
+              'Tải ảnh thật của chỗ ngồi trước khi đưa vào phục vụ.');
+          }
+          if (!flag(body.published) && existing?.published) {
+            requireValue(!get(`SELECT id FROM bookings WHERE seat_id=? AND ends>? AND ${busy} LIMIT 1`, code, clock()),
+              'Chỗ còn lượt sử dụng hoặc khung tạm ngưng. Xử lý các lượt này trước khi ẩn chỗ.');
+          }
+          run(`INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET zone_id=excluded.zone_id,
+            x=excluded.x,y=excluded.y,outlet=excluded.outlet,window=excluded.window,accessible=excluded.accessible,published=excluded.published`,
+          code, body.zone_id, body.x, body.y, flag(body.outlet), flag(body.window), flag(body.accessible), existing?.photo || null, flag(body.published));
+          if (capacity) run(`INSERT INTO rooms VALUES(?,?,?,?) ON CONFLICT(seat_id) DO UPDATE SET
+            capacity=excluded.capacity,board=excluded.board,screen=excluded.screen`, code, capacity, flag(body.board), flag(body.screen));
+          else run('DELETE FROM rooms WHERE seat_id=?', code);
+          break;
+        }
+        case 'account': {
+          requireValue(['student', 'staff', 'admin'].includes(body.role), 'Chọn vai trò hợp lệ.');
+          if (body.id) {
+            requireValue(integer(body.id, 1, Number.MAX_SAFE_INTEGER) && body.id !== actor.id, 'Không thể sửa trạng thái tài khoản đang đăng nhập.');
+            run('UPDATE users SET enabled=?,role=? WHERE id=?', flag(body.enabled), body.role, body.id);
+            run('DELETE FROM sessions WHERE user_id=?', body.id);
+          } else {
+            const code = clean(body.student_code).toUpperCase();
+            requireValue(body.role !== 'student' || code, 'Nhập mã số sinh viên.');
+            saveUser(clean(body.email, 160).toLowerCase(), name, code || null, body.role, clean(body.password, 256));
+          }
+          break;
+        }
+        default: throw new Problem(404, 'Không tìm thấy mục quản trị.');
+      }
+      change();
+      return { id };
+    });
+  }
+
+  function upload(actor, target, id, mime, content) {
+    requireValue(staff(actor), 'Chỉ nhân viên có quyền tải ảnh.', 403);
+    const png = mime === 'image/png' && content.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+    const jpeg = mime === 'image/jpeg' && content.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'));
+    const webp = mime === 'image/webp' && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP';
+    requireValue(png || jpeg || webp, 'Chọn ảnh PNG, JPEG hoặc WebP hợp lệ.');
+    requireValue(['seat','zone'].includes(target), 'Chọn chỗ hoặc khu vực cần thay ảnh.');
+    const table = target === 'seat' ? 'seats' : 'zones';
+    return transaction(() => {
+      const item = get(`SELECT photo FROM ${table} WHERE id=?`, id);
+      requireValue(item, 'Lưu chỗ hoặc khu vực trước khi tải ảnh.', 404);
+      const file = randomBytes(16).toString('hex');
+      const photo = '/media/' + file;
+      run('INSERT INTO photos VALUES(?,?,?)', file, mime, content);
+      run(`UPDATE ${table} SET photo=? WHERE id=?`, photo, id);
+      if (item.photo?.startsWith('/media/')) run('DELETE FROM photos WHERE id=?', item.photo.slice(7));
+      change();
+      return { photo };
+    });
+  }
+
+  function catalog() {
+    return {
+      floors: all('SELECT * FROM floors ORDER BY id'),
+      zones: all('SELECT * FROM zones ORDER BY id'),
+      rules: settings(),
+      hours: all('SELECT * FROM hours ORDER BY day'),
+      holidays: all('SELECT * FROM holidays ORDER BY date'),
+      now: clock(), demo
+    };
+  }
+
+  function history(actor, date, mine) {
+    requireValue(actor, 'Đăng nhập để xem lịch.', 401);
+    if (mine) {
+      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members FROM bookings b JOIN seats s ON s.id=b.seat_id
+        JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
+        AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
+        ORDER BY starts DESC LIMIT 150`, actor.id);
+    }
+    requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
+    requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
+    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,g.members FROM bookings b JOIN seats s ON s.id=b.seat_id
+      JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id
+      LEFT JOIN room_groups g ON g.booking_id=b.id
+      WHERE b.starts<? AND b.ends>? ORDER BY starts`, dayStart(date) + day, dayStart(date));
+  }
+
+  function adminData(actor) {
+    requireValue(staff(actor), 'Chỉ nhân viên có quyền quản lý chỗ ngồi.', 403);
+    return {
+      seats: all('SELECT s.*,r.capacity,r.board,r.screen FROM seats s LEFT JOIN rooms r ON r.seat_id=s.id ORDER BY s.id'),
+      users: actor.role === 'admin' ? all('SELECT id,name,email,role,enabled,student_code FROM users ORDER BY id') : [],
+      audit: actor.role === 'admin' ? all(`SELECT a.id,a.booking_id,a.action,a.at,a.before_state,a.after_state,u.name FROM audit a
+        JOIN users u ON u.id=a.actor ORDER BY a.id DESC LIMIT 100`) : []
+    };
+  }
+
+  function findStudent(actor, code) {
+    requireValue(staff(actor), 'Chỉ nhân viên có quyền tra cứu sinh viên.', 403);
+    const result = get("SELECT name,student_code FROM users WHERE student_code=? AND role='student' AND enabled=1", clean(code).toUpperCase());
+    requireValue(result, 'Không tìm thấy sinh viên theo mã đã nhập.', 404);
+    return result;
+  }
+
+  function seatQR(actor, seatId) {
+    requireValue(staff(actor), 'Chỉ nhân viên có quyền in mã check-in.', 403);
+    requireValue(get('SELECT id FROM seats WHERE id=? AND published=1', seatId), 'Chỗ chưa được đưa vào phục vụ.', 404);
+    return transaction(() => {
+      run('INSERT OR IGNORE INTO seat_qr VALUES(?,?)', seatId, randomBytes(20).toString('hex'));
+      return get('SELECT token FROM seat_qr WHERE seat_id=?', seatId).token;
+    });
+  }
+
+  function qrCheckIn(actor, token) {
+    requireValue(actor, 'Đăng nhập để check-in.', 401);
+    const now = clock();
+    const grace = settings().grace_minutes * minute;
+    return transaction(() => {
+      const item = get(`SELECT b.id,b.seat_id FROM bookings b JOIN seat_qr q ON q.seat_id=b.seat_id
+        WHERE q.token=? AND b.user_id=? AND b.status='reserved' AND b.starts<=? AND b.starts>? AND b.ends>?
+          AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state='offered')`,
+      clean(token), actor.id, now, now - grace, now);
+      requireValue(item, 'Tài khoản chưa có lượt có thể check-in tại chỗ này.', 409);
+      run("UPDATE bookings SET status='active' WHERE id=?", item.id);
+      run('INSERT INTO visits VALUES(?,?)', item.id, now);
+      return item;
+    });
+  }
+
+  return { db, demo, login, viewer, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
+    findStudent, seatQR, qrCheckIn, extras,
+    photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
+    logout: token => run('DELETE FROM sessions WHERE token=?', token),
+    revision: () => get('SELECT value FROM revision WHERE id=1').value
+  };
+}
