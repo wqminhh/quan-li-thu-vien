@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { openLibrary } from '../library.mjs';
+import { makeServer } from '../server.mjs';
+
+const fixed = Date.parse('2026-12-07T08:59:00+07:00');
+const evidence = process.env.EVIDENCE_DIR || 'shots';
+await mkdir(evidence, { recursive: true });
+const library = openLibrary(':memory:', { demo: true, clock: () => fixed });
+const server = makeServer(library);
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = 'http://127.0.0.1:' + server.address().port;
+const profile = await mkdtemp(join(tmpdir(), 'thu-vien-browser-'));
+const chrome = spawn(process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ['--headless=new','--user-data-dir=' + profile,'--remote-debugging-port=0','--disable-gpu','--no-first-run','about:blank'],
+  { stdio: 'ignore', windowsHide: true });
+let socket;
+const errors = [];
+
+async function ready(callback, description) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const value = await callback();
+    if (value) return value;
+    await wait(125);
+  }
+  throw new Error('Hết thời gian chờ ' + description);
+}
+
+try {
+  const [port, path] = (await ready(() => readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => ''), 'Chrome')).trim().split(/\r?\n/);
+  socket = new WebSocket('ws://127.0.0.1:' + port + path);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  let serial = 0;
+  const requests = new Map();
+  socket.addEventListener('message', event => {
+    const result = JSON.parse(event.data);
+    if (result.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(result.params.exceptionDetails));
+    if (!requests.has(result.id)) return;
+    const { resolve, reject } = requests.get(result.id);
+    requests.delete(result.id);
+    if (result.error) reject(new Error(result.error.message));
+    else resolve(result.result);
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++serial;
+    requests.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+  async function tab(width, height, mobile) {
+    const { browserContextId } = await send('Target.createBrowserContext');
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (method, params) => send(method, params, sessionId);
+    const evaluate = async expression => {
+      const result = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (result.exceptionDetails) throw new Error(result.result.description);
+      return result.result.value;
+    };
+    const click = selector => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
+    const until = (expression, label) => ready(() => evaluate(expression), label);
+    const screenshot = async name => {
+      const result = await call('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(evidence, name), Buffer.from(result.data, 'base64'));
+    };
+    await call('Runtime.enable');
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    await call('Page.navigate', { url: base });
+    await until('!!document.querySelector("[data-seat]")', 'sơ đồ');
+    return { evaluate, click, until, screenshot };
+  }
+  async function login(page, key) {
+    await page.click('#account');
+    await page.click('[data-demo="' + key + '"]');
+    await page.evaluate('document.querySelector(".modal form").requestSubmit()');
+    await page.until('!document.querySelector("dialog").open && !document.querySelector("#account").textContent.includes("Đăng nhập")', 'đăng nhập');
+  }
+  const mobile = await tab(390, 844, true);
+  const staff = await tab(1440, 900, false);
+  assert.equal(await mobile.evaluate('document.documentElement.scrollWidth'), 390);
+  assert.equal(await staff.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), true);
+  await wait(500);
+  await login(mobile, 'sinhvien');
+  await mobile.click('[data-seat="T1-A03"]');
+  assert.match(await mobile.evaluate('document.querySelector("#detail img").alt'), /T1-A03/);
+  await mobile.click('#reserve');
+  assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:00/s);
+  await mobile.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await mobile.until('document.querySelector("#modal-title")?.textContent === "Đặt chỗ thành công"', 'xác nhận đặt');
+  await mobile.click('#view-own');
+  await mobile.until('document.querySelector("#records")?.textContent.includes("T1-A03")', 'lịch cá nhân');
+  await mobile.click('nav [data-page="dat-cho"]');
+  await mobile.until('document.querySelector("[data-seat=T1-A03]")?.textContent.includes("Đã đặt")', 'trạng thái đã đặt');
+
+  await login(staff, 'thuthu');
+  await staff.click('nav [data-page="dieu-phoi"]');
+  await staff.until('!!document.querySelector("#walk-start")', 'trang điều phối');
+  await staff.click('#walk-start');
+  await staff.until('document.querySelector("#map-period").textContent.includes("Từ hiện tại")', 'sơ đồ trực tiếp');
+  await staff.click('[data-seat="T1-A05"]');
+  await staff.click('#reserve');
+  await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await staff.until('document.querySelector("#records")?.textContent.includes("T1-A05")', 'lượt trực tiếp');
+  await mobile.until('document.querySelector("[data-seat=T1-A05]")?.textContent.includes("Đang sử dụng")', 'cập nhật SSE trên điện thoại');
+  await mobile.evaluate('window.scrollTo(0, document.querySelector("#map-title").getBoundingClientRect().top + scrollY - 24)');
+  await mobile.screenshot('student-realtime.png');
+  await staff.evaluate('document.querySelector("#records").scrollIntoView({block:"end"})');
+  await staff.screenshot('staff-dispatch.png');
+  await staff.click('nav [data-page="quan-tri"]');
+  await staff.until('!!document.querySelector("[data-card=seat] .editor")', 'trang quản trị chỗ');
+  assert.equal(await staff.evaluate('!!document.querySelector("[data-card=account]")'), false);
+  assert.deepEqual(errors, []);
+  const mode = await staff.evaluate('navigator.userAgent');
+  console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
+  console.log(mode);
+  console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
+} finally {
+  socket?.close();
+  chrome.kill();
+  server.closeStreams();
+  await new Promise(resolve => server.close(resolve));
+  library.db.close();
+  await rm(profile, { recursive: true, maxRetries: 6, retryDelay: 150, force: true }).catch(() => {});
+}

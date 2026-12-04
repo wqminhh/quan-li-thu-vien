@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Báo cáo cuối kỳ CSE3045 · Đặt chỗ thư viện</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef3;color:#182e43;font:11.5pt/1.5 "Segoe UI",Arial,sans-serif;counter-reset:folio}
+.page{position:relative;width:210mm;min-height:297mm;margin:8mm auto;padding:17mm 20mm 20mm;background:white;break-after:page}
+.page:last-child{break-after:auto}
+.page:not(.front){counter-increment:folio}
+.page:not(.front)::after{content:"CSE3045  /  Đặt chỗ thư viện                                        " counter(folio);position:absolute;bottom:11mm;left:20mm;right:20mm;border-top:1px solid #ccd7e1;padding-top:3mm;font-size:9pt;color:#466176;white-space:pre}
+.rubric{color:#1b6557;margin:0 0 8mm;border-bottom:1px solid #c1d6d4;padding-bottom:3mm;font-weight:700;font-size:10pt}
+h1{font-size:36pt;line-height:1.13;margin:18mm 0 6mm;letter-spacing:-.025em}
+h2{font-size:24pt;line-height:1.17;letter-spacing:-.025em;margin:0 0 6mm}
+h3{font-size:14pt;line-height:1.25;margin:6mm 0 2mm}
+p{margin:0 0 3.6mm}
+li+li{margin-top:2.5mm}
+ul,ol{padding-left:6mm;margin:3mm 0 5mm}
+.lead{font-size:13pt;color:#38556c;margin-bottom:5mm}
+.note{border-left:3px solid #287a6a;background:#edf6f3;padding:3.5mm 4mm;margin:5mm 0}
+.ref{font-size:9.5pt;color:#446177;margin-top:6mm}
+table{border-collapse:collapse;width:100%;font-size:10.3pt;line-height:1.4;margin:4mm 0 5mm}
+th,td{padding:2.5mm 2.8mm;text-align:left;vertical-align:top;border-bottom:1px solid #dbe4ec}
+th{background:#eaf1f7;font-weight:700}
+td:first-child{font-weight:600}
+a{color:#245e85;overflow-wrap:anywhere}
+code{font:9.7pt Consolas,monospace;overflow-wrap:anywhere}
+.cover{background:#142d43;color:white;padding-top:23mm}
+.cover .rubric{color:#b0e5d6}
+.cover .lead{color:#d8e6ef}
+.cover .identity{margin-top:10mm;border-top:1px solid #71889c;padding-top:4mm}
+figure{margin:5mm 0 0;break-inside:avoid}
+figure img{display:block;max-width:100%;max-height:135mm;border:1px solid #dbe4ec;margin:0 auto}
+figcaption{color:#486479;font-size:9.5pt;margin-top:2mm;text-align:center}
+.flow{display:flex;align-items:center;justify-content:space-between;gap:3mm;margin:5mm 0}
+.flow div{flex:1;background:#eaf1f7;padding:4mm 3mm;height:22mm;text-align:center;font-weight:650}
+.flow span{color:#287a6a;font-weight:700}
+.toc{font-size:13pt}
+.toc td{padding:4mm 2.8mm}
+@media print{body{background:white}.page{margin:0;height:297mm;min-height:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<article>
+<section class="page front cover">
+<p class="rubric">TRƯỜNG ĐẠI HỌC VIỆT NHẬT · CSE3045</p>
+<p>Học theo dự án Khoa học và Kỹ thuật</p>
+<h1>Đặt chỗ ngồi<br>tại thư viện trường</h1>
+<p class="lead">Báo cáo cá nhân cuối kỳ</p>
+<p>Ứng dụng đặt online và xếp chỗ trực tiếp trên cùng một lịch.</p>
+<div class="identity">
+<p>Họ và tên sinh viên ______________________________________</p>
+<p>Mã sinh viên _____________________________________________</p>
+<p>Mốc hồ sơ 04/12/2026 · Phiên bản <code>v1.0.0-cse3045</code></p>
+</div>
+</section>
+
+<section class="page front">
+<p class="rubric">NỘI DUNG</p>
+<h2>Mục lục</h2>
+<table class="toc"><thead><tr><th>Phần</th><th>Trang nội dung</th></tr></thead><tbody>
+<tr><td>1. Ý tưởng và mục tiêu</td><td>1–2</td></tr>
+<tr><td>2. Yêu cầu và kế hoạch</td><td>3–5</td></tr>
+<tr><td>3. Thiết kế và công nghệ</td><td>6–9</td></tr>
+<tr><td>4. Quá trình triển khai và quản lý</td><td>10–13</td></tr>
+<tr><td>5. Sản phẩm và kiểm chứng</td><td>14–17</td></tr>
+<tr><td>6. Bàn giao và phần tự thực hiện</td><td>18–19</td></tr>
+<tr><td>7. Kết luận và tài liệu tham khảo</td><td>20</td></tr>
+</tbody></table>
+<p class="note">Báo cáo mô tả bản chạy thử. Dữ liệu, tài khoản và ảnh thư viện dùng cho demo. Nhật ký chỉ ghi các mốc có bằng chứng và tách riêng kế hoạch bốn tuần.</p>
+<p>Mã ứng dụng được ghi vào mốc Git <code>81cf3dbb4cb3bc9222f383f47f2bd651d7d8cb12</code>. Bản trình bày đối chiếu theo tag cục bộ <code>v1.0.0-cse3045</code>. Đường dẫn trong nội dung tính từ gốc repo.</p>
+</section>
+
+<section class="page">
+<p class="rubric">1. Ý TƯỞNG VÀ MỤC TIÊU</p>
+<h2>1.1 Bài toán đặt chỗ</h2>
+<p class="lead">Sinh viên cần biết một ghế có trống trong cả ca học dự kiến và chọn được vị trí phù hợp trước khi đến.</p>
+<p>Trong brief, sinh viên có thể đặt trước qua web hoặc đi thẳng đến quầy. Thủ thư cần nhận khách theo chỗ thực tế và xử lý khi người đặt đến muộn. Nếu mỗi luồng dùng một lịch riêng, người đến quầy và người đang chọn trên web có thể cùng thấy một ghế đủ chỗ. Khi đó cần một điểm quyết định chung ở máy chủ.</p>
+<p>Luồng xem cũng cần nhiều hơn một chỉ báo còn chỗ. Hai ghế cùng khu có thể khác ổ cắm, cửa sổ hoặc điều kiện tiếp cận. Mã ghế, ảnh và tiện ích cho phép sinh viên đối chiếu trước khi xác nhận. Giá trị kỳ vọng là giảm bước hỏi tại quầy và giảm thay đổi ghế sau khi đến. Hồ sơ hiện chưa có khảo sát để đo mức giảm thực tế.</p>
+<table><thead><tr><th>Bên liên quan</th><th>Nhu cầu trong brief</th><th>Dữ liệu sử dụng</th></tr></thead><tbody>
+<tr><td>Sinh viên</td><td>Xem chỗ phù hợp, đặt, quản lý lịch riêng</td><td>Trạng thái ghế và lượt của phiên đăng nhập</td></tr>
+<tr><td>Thủ thư</td><td>Điều phối, check-in, xử lý tạm ngưng</td><td>Lịch theo ngày và thông tin tối thiểu để phục vụ</td></tr>
+<tr><td>Quản trị viên</td><td>Cấu hình không gian, giờ, ảnh, tài khoản</td><td>Danh mục và chính sách áp dụng cho các yêu cầu tiếp theo</td></tr>
+</tbody></table>
+<h3>Giả thiết để làm bản thử</h3>
+<p>Một thư viện giả lập có hai tầng, bốn khu, 48 ghế và hai phòng nhóm. Người xem có thể mở lịch mà chưa đăng nhập. Khi thực hiện thao tác cá nhân, hệ thống yêu cầu phiên đăng nhập. Tình trạng ghế được kiểm lại lúc ghi, kể cả khi trang vừa hiển thị còn trống.</p>
+<p class="ref">Đối chiếu brief người dùng và <code>docs/PROJECT.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">1. Ý TƯỞNG VÀ MỤC TIÊU</p>
+<h2>1.2 Phương án và tiêu chí thành công</h2>
+<table><thead><tr><th>Phương án</th><th>Giá trị</th><th>Ràng buộc</th></tr></thead><tbody>
+<tr><td>Chỉ xem sơ đồ</td><td>Phổ biến ảnh, tiện ích và vị trí</td><td>Phải cập nhật trạng thái từ một nguồn có thẩm quyền</td></tr>
+<tr><td>Chỉ xếp ở quầy</td><td>Chuẩn hóa cách thủ thư điều phối</td><td>Sinh viên vẫn phải đến để giữ chỗ</td></tr>
+<tr><td>Hai luồng dùng chung lịch</td><td>Phục vụ người đặt trước lẫn người đến trực tiếp</td><td>Cần xử lý đồng thời, quyền và đồng bộ trên hai phiên</td></tr>
+</tbody></table>
+<p>Phương án thứ ba được chọn theo brief. Có thể trình diễn bằng hai phiên độc lập, so sánh trạng thái trước và sau thao tác. Kết quả được quan sát trực tiếp qua UI, API, SQLite và log kiểm thử. Các chức năng mở rộng chỉ có giá trị sau khi thao tác giữ chỗ và giải phóng chỗ đã làm việc ổn định.</p>
+<h3>Phạm vi bàn giao</h3>
+<ul><li>Luồng cốt lõi gồm chọn ghế theo giờ, đặt và hủy, xếp trực tiếp, check-in, trả sớm, đổi chỗ và hết hạn tự động.</li>
+<li>Hàng chờ, QR, thông báo, báo sự cố và xuất CSV thuộc gói mở rộng có ca thử riêng.</li>
+<li>Ảnh thật, tích hợp SSO, email trường và triển khai công khai cần đầu vào từ nơi vận hành.</li></ul>
+<p class="note">Tiêu chí thành công chính là hai phiên thấy cùng kết quả sau một lần ghi, cơ sở dữ liệu chỉ cho một lượt thắng khi giao nhau, và API giữ riêng thông tin người đặt.</p>
+<p class="ref">Yêu cầu và phạm vi đầy đủ trong <code>docs/PROJECT.md</code>, US-01 đến US-10.</p>
+</section>
+
+<section class="page">
+<p class="rubric">2. YÊU CẦU VÀ KẾ HOẠCH</p>
+<h2>2.1 User story trọng tâm</h2>
+<p class="lead">P0 bao gồm điều kiện để ca học thực hiện được từ chọn ghế đến giải phóng. P1 được kiểm riêng.</p>
+<table><thead><tr><th>ID</th><th>Nhu cầu</th><th>Tiêu chí quan sát</th></tr></thead><tbody>
+<tr><td>US-01</td><td>Tìm vị trí vừa nhu cầu</td><td>Mã ghế, ảnh, tiện ích và tình trạng đúng với khoảng đang chọn.</td></tr>
+<tr><td>US-02</td><td>Giữ chỗ và quản lý lượt riêng</td><td>Chỉ xác nhận sau HTTP; xem và hủy tại Chỗ của tôi.</td></tr>
+<tr><td>US-03</td><td>Điều phối người đến trực tiếp</td><td>Ghi cùng lịch, cập nhật phiên sinh viên qua SSE; thủ thư hỗ trợ check-in.</td></tr>
+<tr><td>US-04</td><td>Xử lý hai yêu cầu trùng</td><td>Một 201 và một 409; hai ca liền nhau vẫn hợp lệ.</td></tr>
+<tr><td>US-05</td><td>Tái sử dụng thời gian còn lại</td><td>Trả sớm, hết hạn chưa check-in, gia hạn trùng bị từ chối.</td></tr>
+<tr><td>US-06</td><td>Giữ riêng tư</td><td>Sinh viên chỉ có lịch cá nhân; bản đồ không lộ người giữ ghế.</td></tr>
+<tr><td>US-07–08</td><td>Vận hành theo giờ và đổi chỗ</td><td>Chặn giờ/ngày/ghế sai; khi đổi lỗi, giữ nguyên lượt cũ.</td></tr>
+<tr><td>US-09–10</td><td>Tiện ích mở rộng</td><td>Kiểm hàng chờ, QR, phòng nhóm, sự cố và CSV theo quyền.</td></tr>
+</tbody></table>
+<h3>Luồng ưu tiên khi demo</h3>
+<p>Đặt online trước, kiểm tra trạng thái lịch riêng, sau đó tạo một lượt trực tiếp ở ghế khác khi phiên sinh viên đang mở sơ đồ. Ca lỗi cạnh tranh lấy từ kiểm thử tự động để chứng minh chính xác HTTP và dữ liệu lưu. Quy trình này kiểm đồng thời giao diện, nghiệp vụ và cơ sở dữ liệu.</p>
+<p class="ref"><code>docs/PROJECT.md</code>, <code>docs/TEST-REPORT.md</code> và <code>docs/DEMO.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">2. YÊU CẦU VÀ KẾ HOẠCH</p>
+<h2>2.2 Quy tắc và yêu cầu chất lượng</h2>
+<table><thead><tr><th>Quy tắc</th><th>Cách kiểm</th></tr></thead><tbody>
+<tr><td>Đặt trước 7 ngày</td><td>Kiểm mốc ngày theo giờ Việt Nam. Cấu hình thay đổi tại mục quản trị.</td></tr>
+<tr><td>Bước 30 phút, lượt 30–240 phút</td><td>Máy chủ kiểm thời lượng và giờ bắt đầu online.</td></tr>
+<tr><td>Check-in trong 15 phút</td><td>Bộ quét nền giải phóng và cập nhật revision khi lượt hết hiệu lực.</td></tr>
+<tr><td>Chỗ tạm ngưng và ngày nghỉ</td><td>Dữ liệu giờ, ngày nghỉ và lịch tạm ngưng ảnh hưởng trực tiếp lúc ghi.</td></tr>
+<tr><td>Danh tính tối thiểu</td><td>Cookie phiên, phân quyền route, công khai trạng thái chỗ.</td></tr>
+</tbody></table>
+<h3>Trải nghiệm và khả năng vận hành</h3>
+<p>Người dùng phải hiểu khoảng thời gian mà trạng thái đang áp dụng. Màu đi kèm nhãn chữ, kể cả khi ghế bị tạm ngưng. Giao diện chọn ghế một cột trên màn nhỏ và có chế độ danh sách. B01 xác minh hai viewport cụ thể. Báo cáo không suy rộng các kết quả này sang mọi thiết bị hoặc mọi công nghệ hỗ trợ.</p>
+<h3>Tính nhất quán và thời gian thực</h3>
+<p>Trạng thái tính từ các khoảng lịch chồng lên khung đang xem. Khi mất mạng, yêu cầu ghi có thể thất bại và cần thông báo rõ. Sau khi SSE kết nối lại, trình duyệt tải lịch mới. Cam kết bản thử là cập nhật hai phiên cục bộ. Tải nhiều người dùng, độ trễ dưới tải và hạ tầng proxy thuộc đánh giá triển khai.</p>
+<p class="ref">Quy tắc trong <code>library.mjs</code> và <code>schema.sql</code>; ca T02, T03, T04.</p>
+</section>
+
+<section class="page">
+<p class="rubric">2. YÊU CẦU VÀ KẾ HOẠCH</p>
+<h2>2.3 WBS và lịch bốn tuần</h2>
+<table><thead><tr><th>Tuần</th><th>Phân rã và đầu ra</th><th>Ước lượng và điểm kiểm</th></tr></thead><tbody>
+<tr><td>1</td><td>1.1 Ý tưởng; 1.2 user story; 1.3 phạm vi; 1.4 phác dữ liệu và sơ đồ</td><td>9 giờ. Rà các ca P0 và thông tin phải lưu.</td></tr>
+<tr><td>2</td><td>2.1 Schema; 2.2 API; 2.3 lịch và ảnh; 2.4 seed tài khoản thử</td><td>14 giờ. Sau yêu cầu. Thử hai tài khoản và ranh giới khoảng.</td></tr>
+<tr><td>3</td><td>3.1 Điều phối; 3.2 hết hạn; 3.3 SSE; 3.4 quyền; 3.5 mở rộng</td><td>15 giờ. Sau luồng sinh viên. Thử phiên kép và quay lui khi đổi chỗ.</td></tr>
+<tr><td>4</td><td>4.1 Nghiệm thu; 4.2 cấu hình; 4.3 hồ sơ; 4.4 diễn tập</td><td>12 giờ gồm 4 giờ dự phòng. Cài sạch, chạy lại test và demo.</td></tr>
+</tbody></table>
+<p>Tổng 50 giờ là ước lượng lập hồ sơ. Luồng tới hạn là quy tắc và dữ liệu, sau đó API ghi lịch, điều phối và đồng bộ. Nhánh báo cáo cần kết quả kiểm chứng thật; có thể soạn cấu trúc tài liệu song song nhưng chỉ đánh dấu đạt sau khi log ghi nhận. Các tính năng chọn thêm phụ thuộc phần P0.</p>
+<h3>Quyết định quản lý phạm vi</h3>
+<p>Nếu thời gian ngắn, dành công cho lịch dùng chung, quyền và ca xung đột. Ảnh thật và SSO phải chờ dữ liệu và quyền của cơ sở. Khi thay đổi thứ tự, cập nhật kế hoạch và ghi mốc commit cùng tác động tới đầu ra. Ngày thi, thời lượng và kênh nộp theo thông báo môn học.</p>
+<p class="note">Bảng này là kế hoạch bốn tuần. Hồ sơ chưa có bốn tuần nhật ký đã xác minh.</p>
+<p class="ref"><code>docs/PLAN.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">3. THIẾT KẾ VÀ CÔNG NGHỆ</p>
+<h2>3.1 Kiến trúc và lựa chọn stack</h2>
+<div class="flow"><div>Trình duyệt<br>Ba vai trò</div><span>↔</span><div>HTTP + SSE<br>Node.js</div><span>↔</span><div>Nghiệp vụ<br>và SQLite</div></div>
+<figure><figcaption>Hình 1. Trình duyệt gửi thao tác HTTP. SSE truyền tín hiệu thay đổi về trình duyệt.</figcaption></figure>
+<table><thead><tr><th>Lớp</th><th>Trách nhiệm</th><th>Tệp</th></tr></thead><tbody>
+<tr><td>Giao diện</td><td>Luồng sinh viên, điều phối, quản trị và bộ lọc</td><td><code>public/</code></td></tr>
+<tr><td>HTTP/SSE</td><td>Định tuyến, ghi nhận phiên, stream revision và quét nền</td><td><code>server.mjs</code></td></tr>
+<tr><td>Nghiệp vụ</td><td>Đặt chỗ, quyền, lịch, cảnh báo, sự cố, báo cáo</td><td><code>library.mjs</code>, <code>extras.mjs</code></td></tr>
+<tr><td>Dữ liệu</td><td>Schema, chỉ mục, liên kết, trigger kiểm xung đột</td><td><code>schema.sql</code></td></tr>
+</tbody></table>
+<p>Node.js cung cấp HTTP, crypto và SQLite trong cùng môi trường. Giao diện tĩnh cùng origin giúp dùng cookie phiên, phục vụ ảnh và mở EventSource trong một lần khởi chạy. SQLite tạo tệp tự động, phù hợp với bản thử chạy một máy. Với triển khai phân tán, phải thiết kế cách chia sẻ dữ liệu và phát sự kiện liên tiến trình.</p>
+<p>QR dùng một gói khóa phiên bản để tạo ảnh in. Gateway email tùy chọn nhận lời nhắc qua HTTP. Tài khoản demo có thể tạo trong DB cục bộ khi chưa có SSO trường.</p>
+<p class="ref"><code>docs/ARCHITECTURE.md</code> và <code>package-lock.json</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">3. THIẾT KẾ VÀ CÔNG NGHỆ</p>
+<h2>3.2 Mô hình dữ liệu lịch</h2>
+<table><thead><tr><th>Chủ đề</th><th>Quan hệ và quy tắc</th></tr></thead><tbody>
+<tr><td>Không gian</td><td><code>floors → zones → seats</code>. Mỗi tọa độ cột/hàng duy nhất trong một khu. <code>rooms</code> thêm sức chứa.</td></tr>
+<tr><td>Ảnh</td><td><code>photos</code> giữ nội dung ảnh tải lên; ghế hoặc khu tham chiếu đường dẫn phục vụ.</td></tr>
+<tr><td>Tài khoản</td><td><code>users → sessions</code> theo vai trò. Bản demo dùng tên và mã giả lập.</td></tr>
+<tr><td>Lịch</td><td><code>bookings</code> trỏ đến chỗ và có tài khoản hoặc khách khi phù hợp. Online, trực tiếp và tạm ngưng dùng chung bảng.</td></tr>
+<tr><td>Vận hành</td><td><code>hours</code>, <code>holidays</code>, <code>rules</code> kiểm giờ. <code>visits</code> ghi check-in và <code>audit</code> ghi thao tác nhân viên.</td></tr>
+<tr><td>Đồng bộ</td><td><code>revision</code> thay đổi khi dữ liệu cần hiển thị được ghi.</td></tr>
+</tbody></table>
+<h3>Hình thức khoảng thời gian</h3>
+<p>Lượt <code>[a,b)</code> giữ từ <code>a</code> và nhả ở <code>b</code>. Lượt <code>[c,d)</code> xung đột khi <code>a &lt; d</code> và <code>c &lt; b</code>. Ví dụ 09:00–10:00 cùng 09:30–10:30 giao nhau 30 phút. Ca 10:00–11:00 bắt đầu đúng khi ca đầu kết thúc và được phép.</p>
+<p>Trigger khi chèn và sửa áp dụng điều kiện trên theo ghế và tài khoản. Các trạng thái giữ tài nguyên được xét trong truy vấn, các lượt đã hủy hoặc hết hạn được lưu để giữ lịch sử.</p>
+<p class="ref"><code>schema.sql</code>, trigger <code>guard_booking_insert</code> và <code>guard_booking_update</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">3. THIẾT KẾ VÀ CÔNG NGHỆ</p>
+<h2>3.3 API và phạm vi quyền</h2>
+<table><thead><tr><th>API</th><th>Vai trò và dữ liệu</th></tr></thead><tbody>
+<tr><td><code>GET /api/availability</code></td><td>Trạng thái theo khung, mã, ảnh và tiện ích cho người đang xem.</td></tr>
+<tr><td><code>POST /api/bookings</code></td><td>Yêu cầu online của tài khoản đăng nhập; lượt trực tiếp và tạm ngưng theo quyền nhân viên.</td></tr>
+<tr><td><code>GET /api/bookings</code></td><td><code>mine=1</code> cho lịch riêng. Truy vấn theo ngày phục vụ điều phối và yêu cầu vai trò nhân viên.</td></tr>
+<tr><td><code>PATCH /api/bookings/:id</code></td><td>Áp dụng quy tắc riêng theo thao tác, chủ lượt hoặc vai trò thủ thư.</td></tr>
+<tr><td><code>GET /api/events</code></td><td>Luồng revision để tải lại. Nội dung sự kiện không chứa danh tính người giữ ghế.</td></tr>
+<tr><td><code>/api/admin/…</code></td><td>Phân tầng quyền thay đổi ảnh, vị trí, danh mục, giờ và tài khoản.</td></tr>
+</tbody></table>
+<p>Máy chủ đọc cookie phiên cho mỗi yêu cầu. Băm mật khẩu bằng scrypt có salt giảm rủi ro khi tệp dữ liệu bị lộ. Cookie bên trình duyệt có HttpOnly và SameSite. Khi chạy HTTPS, cấu hình thêm Secure. Khi nhận yêu cầu sai vai trò, route từ chối hoặc trả không thấy lượt, tùy mục đích tránh lộ dữ liệu.</p>
+<p>Ẩn menu quản trị trên trình duyệt là một phần trải nghiệm. Quyền bảo vệ vẫn nằm ở HTTP và nghiệp vụ, vì người dùng có thể gọi API trực tiếp. Ca T01, T04, T07 kiểm quyền ở lớp máy chủ.</p>
+<p class="ref">Bảng API chi tiết trong <code>docs/ARCHITECTURE.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">3. THIẾT KẾ VÀ CÔNG NGHỆ</p>
+<h2>3.4 Luồng đặt và cập nhật</h2>
+<div class="flow"><div>Chọn khung<br>và ghế</div><span>→</span><div>Kiểm quyền<br>và ghi lịch</div><span>→</span><div>Thông báo<br>và tải lại</div></div>
+<ol><li><strong>Chọn khung.</strong> <code>refreshAvailability</code> tải dữ liệu theo khoảng và render map/list. Chi tiết ghế giữ cùng mã cho ảnh và tiện ích.</li>
+<li><strong>Xác nhận.</strong> Trình duyệt gửi <code>seat_id</code> và thời gian. Máy chủ đối chiếu giờ, hạn đặt, tạm ngưng và quyền.</li>
+<li><strong>Ghi.</strong> Giao dịch SQLite kiểm xung đột lúc ghi. Trình duyệt chỉ hiện thành công sau phản hồi. Nếu xung đột, nhận 409 và gợi ý nếu có chỗ cùng khu.</li>
+<li><strong>Đồng bộ.</strong> Revision được phát qua SSE. Các phiên đang mở gọi lại API theo bộ lọc riêng. Sau khi kết nối lại, trang lấy dữ liệu mới.</li></ol>
+<h3>Xếp trực tiếp khi thời gian đang trôi</h3>
+<p>Máy chủ lấy thời điểm hiện tại khi thủ thư xác nhận. Trang điều phối có thể cho biết thời điểm tối đa của ghế để chọn thời lượng. Nếu người khác vừa giữ ghế, màn hình phải nhận lỗi và cập nhật lại. Quy tắc này giải thích vì sao nhìn thấy ghế trống là điều kiện cần trước thao tác, còn kết quả từ DB mới là xác nhận.</p>
+<h3>Đổi chỗ giữa buổi</h3>
+<p>Cắt lượt cũ và ghi lượt mới trong một giao dịch. Khi chỗ đích giao nhau, toàn bộ thao tác quay lui. Lịch gốc vẫn có hiệu lực và nhân viên có thể chọn chỗ khác.</p>
+<p class="ref"><code>public/app.js</code>, <code>server.mjs</code>, <code>library.mjs</code>; T01–T03 và B01.</p>
+</section>
+
+<section class="page">
+<p class="rubric">4. QUÁ TRÌNH TRIỂN KHAI VÀ QUẢN LÝ</p>
+<h2>4.1 Kế hoạch đối chiếu thực tế</h2>
+<table><thead><tr><th>Mốc dự kiến</th><th>Hiện vật hiện có</th><th>Mức xác minh tiến độ</th></tr></thead><tbody>
+<tr><td>Tuần 1</td><td>Brief và hồ sơ yêu cầu</td><td>Có tài liệu khi hệ thống đã có bản chạy. Chưa có nhật ký ngày công tuần 1.</td></tr>
+<tr><td>Tuần 2</td><td>Schema và luồng sinh viên trong snapshot Git</td><td>Có bằng chứng sản phẩm. Chưa xác minh thời điểm làm riêng từng chức năng.</td></tr>
+<tr><td>Tuần 3</td><td>API điều phối, SSE, quét nền, tự động kiểm thử</td><td>Có mã và kiểm thử ngày ghi log. Chưa có mốc tuần 3 độc lập.</td></tr>
+<tr><td>Tuần 4</td><td>Hồ sơ, kiểm thử lại và tag bàn giao cục bộ</td><td>Ghi nhận lần cập nhật 04/12/2026. Thời điểm nộp theo thông báo thi.</td></tr>
+</tbody></table>
+<p>Phần hiện trạng cho phép đối chiếu sản phẩm theo nhóm công việc. Để đánh giá đúng tiến độ, mốc phải có ngày và bằng chứng từ khi thực hiện. Hồ sơ hiện chỉ có ngày của snapshot, lập hồ sơ và các lần kiểm chứng có log. Các cột còn thiếu cần người thực hiện bổ sung khi có bằng chứng của mình.</p>
+<h3>Cách cập nhật kế hoạch</h3>
+<p>Mỗi cập nhật ghi đầu ra, ước lượng còn lại và công việc bị ảnh hưởng. Ví dụ khi hạ tầng trường chưa cung cấp SSO, dùng tài khoản thử cho luồng quyền và giữ kết nối SSO ở mục chờ. Để chốt tính năng, ghi ca thử tương ứng và mốc commit thay đổi thực sự.</p>
+<p class="ref"><code>docs/PLAN.md</code> và mục giới hạn của <code>docs/RELEASE.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">4. QUÁ TRÌNH TRIỂN KHAI VÀ QUẢN LÝ</p>
+<h2>4.2 Mốc Git và quản lý hồ sơ</h2>
+<table><thead><tr><th>Ngày</th><th>Mốc</th><th>Phạm vi</th></tr></thead><tbody>
+<tr><td>04/12/2026</td><td><code>81cf3db</code></td><td>Ghi snapshot ứng dụng đã có, schema, phụ thuộc và kiểm thử API.</td></tr>
+<tr><td>04/12/2026</td><td><code>v1.0.0-cse3045</code></td><td>Định danh bản trình bày có hồ sơ, log và tài liệu báo cáo.</td></tr>
+</tbody></table>
+<p>Ứng dụng và tài liệu ở cùng repo để người chấm mở từ một mốc. Các đường dẫn README, tài liệu nghiệm thu và log không phụ thuộc vị trí tuyệt đối của máy. Remote GitHub được cấu hình. Quyền người chấm và khả năng clone cần xác nhận trước khi gửi bản nộp.</p>
+<h3>Cấu trúc truy vết</h3>
+<ol><li><code>docs/PROJECT.md</code> ghi mục tiêu, vai trò, user story và tiêu chí.</li><li><code>docs/ARCHITECTURE.md</code> trỏ từ luồng và API đến tệp triển khai.</li><li><code>docs/TEST-REPORT.md</code> gắn mã ca với yêu cầu và log.</li><li><code>docs/RELEASE.md</code> gắn tag, cách chạy, kết quả và giới hạn.</li></ol>
+<p class="note">Dữ liệu chạy, <code>.env</code>, chỉ mục phân tích cục bộ và phụ thuộc cài đặt không thuộc hồ sơ Git. Repo lưu mẫu cấu hình, schema và lockfile.</p>
+<p class="ref">Kiểm tra bằng <code>git log --oneline --decorate</code> và <code>git show v1.0.0-cse3045</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">4. QUÁ TRÌNH TRIỂN KHAI VÀ QUẢN LÝ</p>
+<h2>4.3 Quyết định kỹ thuật và rủi ro</h2>
+<table><thead><tr><th>Rủi ro</th><th>Dấu hiệu cần quan sát</th><th>Ứng phó</th></tr></thead><tbody>
+<tr><td>R01. Đặt đồng thời</td><td>Cùng ghế hiện trống ở hai phiên</td><td>Trigger DB, kết quả 409 và kiểm độc lập.</td></tr>
+<tr><td>R02. Mất SSE</td><td>Phiên thấy trạng thái cũ</td><td>Tải lại khi kết nối lại, tắt buffering khi chạy proxy.</td></tr>
+<tr><td>R03. Tiến trình dừng</td><td>Hết hạn bị xử lý chậm</td><td>Lưu timestamps, quét lại khi chạy, quản lý tiến trình nền.</td></tr>
+<tr><td>R05. Dữ liệu riêng</td><td>Lịch công khai lộ mã hoặc tên</td><td>Phân quyền ở API, riêng tư theo cookie và ca sai tài khoản.</td></tr>
+<tr><td>R08. Hồ sơ thiếu lịch sử</td><td>Chỉ có mốc Git ngày chốt</td><td>Ghi mốc thật và phần chưa xác minh, bổ sung nhật ký có bằng chứng.</td></tr>
+</tbody></table>
+<h3>Ảnh và dữ liệu thật</h3>
+<p>Ảnh minh họa có nhãn trên chi tiết ghế. Khi thêm ghế vận hành, nhân viên cần gắn ảnh đúng mã rồi bật phục vụ. Quy trình cần xác minh ngoài code vì một tệp ảnh hợp lệ về kỹ thuật vẫn có thể mô tả nhầm ghế. Báo ảnh sai được ghi nhận vào luồng sự cố.</p>
+<h3>Cấu hình và phục hồi</h3>
+<p>Triển khai cần giữ dữ liệu bền vững, sao lưu SQLite và chạy thử phục hồi. Bản thử hiện xác minh cài và chạy cục bộ. Điều kiện hoạt động ngoài máy dự án vẫn cần xác nhận bằng cấu hình thật.</p>
+<p class="ref"><code>docs/RISKS.md</code>, R01–R10.</p>
+</section>
+
+<section class="page">
+<p class="rubric">4. QUÁ TRÌNH TRIỂN KHAI VÀ QUẢN LÝ</p>
+<h2>4.4 Kiểm soát chất lượng và thay đổi</h2>
+<p class="lead">Một thay đổi về lịch cần được đối chiếu ở giao diện, nghiệp vụ và cơ sở dữ liệu.</p>
+<p>Ca thử được viết theo điều kiện chấp nhận. Mỗi ca tạo dữ liệu riêng, đặt đồng hồ cố định khi cần và ghi kết quả. Hướng kiểm chứng này giúp phân biệt lỗi thiết kế, lỗi môi trường và hành vi từ chối đúng. Thay đổi giờ, thời lượng hoặc hạn check-in có thể tác động nhiều luồng nên phải lặp lại ca biên.</p>
+<table><thead><tr><th>Sự việc đã ghi nhận</th><th>Nguyên nhân và xử lý</th><th>Bằng chứng thử lại</th></tr></thead><tbody>
+<tr><td>HTTP thử ban đầu báo EACCES</td><td>Loopback bị hạn chế ở môi trường chạy. Chạy lại khi đã cấp quyền.</td><td>Log API đạt 7 ca.</td></tr>
+<tr><td>Đo chiều rộng desktop ra 1425 px</td><td>Scrollbar Windows chiếm 15 px. So scrollWidth với clientWidth.</td><td>B01 đạt ở 1440 px và 390 px.</td></tr>
+<tr><td>Hai lượt giao nhau</td><td>Tình huống yêu cầu xử lý. Chặn ở trigger và hồi đáp 409.</td><td>T01, T02, T05.</td></tr>
+</tbody></table>
+<h3>Phản hồi và mức tin cậy</h3>
+<p>Hồ sơ hiện chưa có buổi thử với sinh viên hoặc thủ thư thực tế. Một buổi thử tiếp theo có thể yêu cầu người dùng đặt mà không được hướng dẫn, giải thích trạng thái, rồi phản ứng với một lỗi trùng. Lưu nhận xét có ngày, phân loại sự cố và cập nhật tiêu chí để kiểm lại sau thay đổi.</p>
+<p class="ref"><code>docs/TEST-REPORT.md</code> và <code>docs/PLAN.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">5. SẢN PHẨM VÀ KIỂM CHỨNG</p>
+<h2>5.1 Phiên sinh viên</h2>
+<p>Ca B01 chạy ở viewport 390 px. Sinh viên chọn mã T1-A03, xác minh văn bản thay thế của ảnh theo mã, đặt thành công và mở lịch riêng. Trang hiện lại ghế đã đặt. Khi thủ thư tạo lượt trực tiếp khác, phiên này vẫn mở sơ đồ và thấy T1-A05 đổi sang đang sử dụng.</p>
+<figure><img src="../evidence/student-realtime.png" alt="Sơ đồ phiên sinh viên cho thấy T1-A03 đã đặt và T1-A05 đang sử dụng"><figcaption>Hình 2. Phiên sinh viên sau cập nhật SSE, dùng thời gian mô phỏng.</figcaption></figure>
+<p class="ref"><code>docs/evidence/student-realtime.png</code> và <code>docs/evidence/browser-check.txt</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">5. SẢN PHẨM VÀ KIỂM CHỨNG</p>
+<h2>5.2 Phiên thủ thư</h2>
+<p>Ca B01 mở phiên khác ở 1440 px, đăng nhập thủ thư, vào điều phối và xếp T1-A05. Thao tác tạo một lượt khách đã sử dụng, có lịch sử tại quầy. Ca thử đối chiếu trạng thái ở phiên sinh viên và kiểm màn quản trị của thủ thư ẩn chức năng tài khoản. Ca T04 kiểm quyền tương ứng ở API.</p>
+<figure><img src="../evidence/staff-dispatch.png" alt="Trang điều phối có lượt trực tiếp tại T1-A05 đang sử dụng"><figcaption>Hình 3. Lượt xếp trực tiếp trong màn hình điều phối.</figcaption></figure>
+<h3>Ý nghĩa kết quả</h3>
+<p>Hai phiên sử dụng chung dữ liệu; trạng thái quan sát được mà không cần nạp lại trang. Ngày trong ảnh là ngày giả lập của test, tách khỏi ngày chạy trong log.</p>
+<p class="ref"><code>docs/evidence/staff-dispatch.png</code> và <code>scripts/check-browser.mjs</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">5. SẢN PHẨM VÀ KIỂM CHỨNG</p>
+<h2>5.3 Kết quả kiểm thử API và dữ liệu</h2>
+<table><thead><tr><th>Ca</th><th>Dữ kiện xác minh</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>T01</td><td>Hai sinh viên tranh ghế, HTTP 201/409, quyền lịch, lượt liền kề và hủy.</td><td>Đạt</td></tr>
+<tr><td>T02</td><td>Online tranh với trực tiếp. Nhận SSE và kiểm trạng thái sau kết nối lại.</td><td>Đạt</td></tr>
+<tr><td>T03</td><td>Gia hạn bị từ chối, check-in, đổi chỗ quay lui, trả sớm, quá hạn tự động.</td><td>Đạt</td></tr>
+<tr><td>T04</td><td>Giờ mở cửa, ngày nghỉ, tạm ngưng, quyền và ảnh ghế.</td><td>Đạt</td></tr>
+<tr><td>T05</td><td>Kết nối SQLite độc lập thử chèn và sửa giao nhau.</td><td>Đạt</td></tr>
+<tr><td>T06</td><td>Hàng chờ giữ chỗ đúng lượt, thông báo và quyền xác nhận.</td><td>Đạt</td></tr>
+<tr><td>T07</td><td>Sức chứa, QR, đúng tài khoản/giờ, báo sự cố, xuất CSV.</td><td>Đạt</td></tr>
+</tbody></table>
+<h3>Ca lỗi có ý nghĩa vận hành</h3>
+<p>Khi đổi lượt sang ghế đang bận, ca T03 đối chiếu cả thông báo lỗi và trạng thái ghế gốc. Việc xem ghế gốc vẫn active chứng minh dữ liệu đã quay lui. Ca T05 chạy SQL qua kết nối khác để chứng minh quy tắc sống ở SQLite. Nếu front end gặp dữ liệu cũ, lớp ghi cuối vẫn bảo vệ lịch.</p>
+<p class="ref"><code>test/library.test.mjs</code> và <code>docs/evidence/api-tests.txt</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">5. SẢN PHẨM VÀ KIỂM CHỨNG</p>
+<h2>5.4 Nghiệm thu và phạm vi xác minh</h2>
+<table><thead><tr><th>Điều kiện nhận bàn giao</th><th>Bằng chứng</th><th>Phạm vi</th></tr></thead><tbody>
+<tr><td>Chọn ghế và đặt thành công</td><td>T01, B01</td><td>Hai viewport Chrome và DB mẫu.</td></tr>
+<tr><td>Hai nhóm làm việc trên lịch chung</td><td>T02, B01, Hình 2 và 3</td><td>Hai phiên riêng, kết nối cục bộ.</td></tr>
+<tr><td>Không có lịch giao nhau</td><td>T01, T02, T05</td><td>Tầng HTTP và kết nối SQLite độc lập.</td></tr>
+<tr><td>Giữ quyền, hết hạn và trả sớm</td><td>T03, T04, T07</td><td>Mô phỏng giờ bằng fixture.</td></tr>
+<tr><td>Mở rộng phòng, chờ, QR và CSV</td><td>T06, T07</td><td>Kiểm API, dữ liệu và quyền.</td></tr>
+</tbody></table>
+<h3>Các điều kiện còn thiếu khi thử thật</h3>
+<p>Kiểm ảnh theo mã tại thư viện và đo thao tác trên thiết bị thật. Kiểm tra tải, độ trễ SSE, HTTPS, proxy và sao lưu trong môi trường trường. SSO và email cần địa chỉ, quyền và cấu hình thật. QR in cố định có thể được chụp lại, nên chính sách vận hành phải tính đến cách quản lý mã tại ghế.</p>
+<h3>Đọc số liệu thống kê</h3>
+<p>CSV thể hiện số phút sử dụng trên công suất dựa cấu hình hiện tại. Thay đổi giờ hoặc ghế làm mẫu số quá khứ thay đổi. Người đọc cần ghi giới hạn này trước khi so sánh nhiều giai đoạn vận hành.</p>
+<p class="ref"><code>docs/TEST-REPORT.md</code> và <code>docs/RELEASE.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">6. BÀN GIAO VÀ PHẦN TỰ THỰC HIỆN</p>
+<h2>6.1 Gói bàn giao và diễn tập</h2>
+<ol><li>Mở repo và checkout <code>v1.0.0-cse3045</code>. Dùng Node.js 24.2 hoặc mới hơn.</li><li>Chạy <code>npm ci</code>, sau đó <code>npm start</code>. Mở <a href="http://127.0.0.1:3000/">127.0.0.1:3000</a>. Dữ liệu mẫu được tạo khi khởi động.</li><li>Mở cửa sổ riêng tư cho thủ thư. Đặt online, xem lịch cá nhân, xếp trực tiếp, sau đó đối chiếu SSE.</li><li>Chạy <code>npm test</code> hoặc mở log T01/T02 khi trình bày trường hợp tranh ghế. Kịch bản Chrome có đồng hồ mô phỏng để chạy ngoài giờ mở cửa.</li></ol>
+<h3>Kiểm tra trước khi nộp</h3>
+<table><thead><tr><th>Đầu ra</th><th>Điều cần xác nhận</th></tr></thead><tbody>
+<tr><td>Repo và tag</td><td>Người chấm có quyền mở và lấy phiên bản ghi trong báo cáo.</td></tr>
+<tr><td>Báo cáo cá nhân</td><td>Thông tin sinh viên, phần tự làm, lịch sử và nguồn đã được đối chiếu.</td></tr>
+<tr><td>Demo và slide</td><td>Mở tài liệu ngoại tuyến và tập giải thích một luồng trọn vẹn, một ca lỗi.</td></tr>
+</tbody></table>
+<p class="note">Bản bàn giao có hướng dẫn chạy cục bộ. Tài khoản người chấm, lịch thi và triển khai công khai chưa được xác nhận.</p>
+<p class="ref"><code>README.md</code>, <code>docs/RELEASE.md</code> và <code>docs/DEMO.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">6. BÀN GIAO VÀ PHẦN TỰ THỰC HIỆN</p>
+<h2>6.2 Đóng góp và công cụ đã dùng</h2>
+<table><thead><tr><th>Nguồn hoặc công cụ</th><th>Phạm vi sử dụng</th></tr></thead><tbody>
+<tr><td>Brief của người dùng</td><td>Bài toán, vai trò, chức năng và tiêu chí nghiệp vụ.</td></tr>
+<tr><td>Codex</td><td>Hỗ trợ tạo mã ứng dụng, ca thử, hồ sơ và tài liệu trình bày.</td></tr>
+<tr><td>TasteSkill và ImageGen</td><td>Hỗ trợ giao diện và tạo ảnh minh họa, có gắn nhãn trong sản phẩm.</td></tr>
+<tr><td>CodeGraph</td><td>Tra cứu symbol và đường gọi để đối chiếu hồ sơ kiến trúc.</td></tr>
+<tr><td>Node.js và qrcode-generator</td><td>Chạy HTTP, SQLite, crypto, test và sinh ảnh QR.</td></tr>
+<tr><td>Chrome headless</td><td>Kiểm hai phiên, ghi ảnh bằng chứng và xuất PDF.</td></tr>
+</tbody></table>
+<h3>Phần sinh viên tự thực hiện</h3>
+<p>Chưa có mô tả đã xác minh cho phần tự thực hiện. Trước ngày nộp, sinh viên bổ sung công việc tự phân tích, mã hoặc tài liệu tự thay đổi, ca kiểm tra tự chạy và kết quả, kèm tệp, log hoặc commit có thật.</p>
+<h3>Điểm cần giải thích khi bảo vệ</h3>
+<p>Chọn một thao tác cụ thể và giải thích biến vào, điểm kiểm quyền, điều kiện từ chối, cập nhật dữ liệu và kết quả UI. Ví dụ đi từ <code>refreshAvailability</code> tới việc ghi lịch trong <code>library.mjs</code> và trigger SQL. Giải thích lý do giữ bản thử trên một máy và khi nào cần đổi cách triển khai.</p>
+<p class="ref"><code>docs/RELEASE.md</code> và các đường dẫn tệp nêu trong <code>docs/ARCHITECTURE.md</code>.</p>
+</section>
+
+<section class="page">
+<p class="rubric">7. KẾT LUẬN VÀ TÀI LIỆU THAM KHẢO</p>
+<h2>7.1 Kết quả và bước triển khai tiếp</h2>
+<p>Bản chạy kết nối được vai trò sinh viên và thủ thư qua một lịch. Các ca thử cho thấy bản đồ thay đổi sau lượt trực tiếp, lúc ghi chỉ một yêu cầu thắng khi trùng, lượt trước được giữ nếu thao tác đổi thất bại, và lịch cá nhân được bảo vệ theo phiên. Bản thử có thể kiểm trên localhost bằng dữ liệu mẫu.</p>
+<p>Bài học kỹ thuật là xác định một nguồn có thẩm quyền cho lịch, kiểm quy tắc ở lúc ghi và truy vết kết quả từ UI xuống cơ sở dữ liệu. Bài học quản lý là giữ log và commit ngay khi làm để chứng minh tiến độ. Kế hoạch 4 tuần mô tả trình tự hợp lý; thời gian thực hiện từng tuần cần hồ sơ thật.</p>
+<p>Để mở rộng dùng thật cần ảnh theo mã, tích hợp danh tính, quy trình bảo mật và kiểm thử vận hành với người dùng thật. Cần đo tải và kiểm tra cách phát sự kiện trước khi quyết định mở rộng kiến trúc.</p>
+<h3>Tài liệu tham khảo</h3>
+<ol>
+<li>Trường Đại học Việt Nhật, CSE3045, <a href="https://sv20.bcse-vju.com/media/lectures/cse3045/Huong-dan-bao-cao-cuoi-ky.html">Hướng dẫn báo cáo cuối kỳ - Xây dựng dự án cá nhân</a>. Đối chiếu từ tệp HTML do người dùng cung cấp.</li>
+<li>Kho dự án <a href="https://github.com/wqminhh/quan-li-thu-vien">wqminhh/quan-li-thu-vien</a>. Bản kiểm chứng gắn tag cục bộ <code>v1.0.0-cse3045</code>.</li>
+<li>Tài liệu tham khảo kỹ thuật <a href="https://nodejs.org/api/sqlite.html">Node.js SQLite</a>, <a href="https://sqlite.org/lang_createtrigger.html">SQLite CREATE TRIGGER</a> và <a href="https://github.com/kazuhikoarase/qrcode-generator">qrcode-generator</a>.</li>
+<li>Hồ sơ dự án, <code>README.md</code>, <code>docs/ARCHITECTURE.md</code>, <code>docs/TEST-REPORT.md</code> và <code>docs/RELEASE.md</code>.</li>
+</ol>
+</section>
+</article>
+</html>

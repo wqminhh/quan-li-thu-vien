@@ -2,6 +2,21 @@
 
 Ứng dụng tiếng Việt để xem ảnh và sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Dữ liệu mẫu có hai tầng, bốn khu, 48 ghế và hai phòng học nhóm. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
+Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
+
+## Hồ sơ CSE3045
+
+| Nội dung | Tài liệu |
+| --- | --- |
+| Ý tưởng, phạm vi, user story và tiêu chí chấp nhận | [PROJECT](docs/PROJECT.md) |
+| Phân rã công việc, kế hoạch 4 tuần và nhật ký | [PLAN](docs/PLAN.md) |
+| Thiết kế, mô hình dữ liệu, API và triển khai | [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| Rủi ro, cấu hình và quản lý thay đổi | [RISKS](docs/RISKS.md) |
+| Kết quả kiểm thử và truy vết nghiệm thu | [TEST-REPORT](docs/TEST-REPORT.md) |
+| Phiên bản bàn giao và cách vận hành | [RELEASE](docs/RELEASE.md) |
+| Kịch bản demo và câu hỏi chuẩn bị | [DEMO](docs/DEMO.md) |
+| Báo cáo và tài liệu trình chiếu | [Hồ sơ trình bày](docs/submission/README.md) |
+
 ## Chạy trên máy
 
 Cần Node.js 24.2 trở lên và npm. Trong PowerShell, mở thư mục dự án rồi chạy:
