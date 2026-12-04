@@ -177,7 +177,7 @@ try {
   await mobile.click('#reserve');
   assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:30 – 10:00/s);
   await mobile.evaluate('document.querySelector(".modal form").requestSubmit()');
-  await mobile.until('document.querySelector("#modal-title")?.textContent === "Đặt chỗ thành công"', 'xác nhận đặt');
+  await mobile.until('document.querySelector("#modal-title")?.textContent.includes("Chờ duyệt")', 'giữ chỗ chờ duyệt');
   await mobile.click('#view-own');
   await mobile.until('document.querySelector("#records")?.textContent.includes("T1-A03")', 'lịch cá nhân');
   await mobile.click('nav [data-page="dat-cho"]');
@@ -186,6 +186,13 @@ try {
   await login(staff, 'thuthu');
   await staff.click('nav [data-page="dieu-phoi"]');
   await staff.until('!!document.querySelector("#walk-start")', 'trang điều phối');
+  await staff.click('[data-seat="T1-A03"]');
+  await staff.click('#seat-agenda');
+  await staff.until('document.querySelector("#records")?.textContent.includes("ban_doc@st.vju.ac.vn")', 'thông tin người đặt theo ghế');
+  await staff.click('[data-action="deny"]');
+  await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await staff.until('document.querySelector("#records")?.textContent.includes("Từ chối nhận chỗ")', 'hiển thị quyết định');
+  await staff.evaluate('const field = document.querySelector("#agenda-seat"); field.value = ""; field.dispatchEvent(new Event("input"));');
   await staff.click('#walk-start');
   await staff.until('document.querySelector("#map-period").textContent.includes("Từ hiện tại")', 'sơ đồ trực tiếp');
   await staff.click('[data-seat="T1-A05"]');

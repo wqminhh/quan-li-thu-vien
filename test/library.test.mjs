@@ -284,23 +284,51 @@ test('danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quy�
   assert.equal((await app.api('/personal', { cookie: two })).body.favorites[0].seat_id, 'T1-A04');
 });
 
-test('phòng nhóm, QR đúng tài khoản và giờ, báo sự cố và xuất CSV', async t => {
+test('thủ thư và quản trị viên xem người đặt và duyệt hoặc từ chối tại quầy', async t => {
+  const app = await fixture(t);
+  const [student, staff, admin] = await Promise.all(['sinhvien', 'thuthu', 'admin'].map(app.login));
+  app.at('08:40');
+  const booking = (await app.book(student)).body;
+  const second = (await app.book(student, { ...defaults, starts: end, ends: time('11:00') })).body;
+  const agenda = cookie => app.api('/bookings?date=2026-12-07', { cookie });
+  for (const cookie of [staff, admin]) {
+    const row = (await agenda(cookie)).body.find(item => item.id === booking.id);
+    assert.equal(row.email, 'sinhvien@thu-vien.example');
+    assert.equal(row.student_code, 'SV001');
+    assert.ok(row.name);
+  }
+  assert.equal((await agenda(student)).status, 403);
+  assert.equal((await app.edit(student, booking.id, { action: 'deny' })).status, 403);
+  assert.equal((await app.edit(staff, booking.id, { action: 'checkin' })).status, 400);
+  app.at('08:50');
+  const approved = await app.edit(staff, booking.id, { action: 'checkin' });
+  assert.equal(approved.body.status, 'active');
+  assert.equal(approved.body.starts, start);
+  assert.equal((await app.edit(admin, second.id, { action: 'deny' })).status, 200);
+  assert.equal((await app.availability(defaults.seat_id, end, time('11:00'))).status, 'free');
+  const personal = (await app.api('/bookings?mine=1', { cookie: student })).body;
+  assert.equal(personal.find(item => item.id === second.id).denied, 1);
+});
+
+test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố và xuất CSV', async t => {
   const app = await fixture(t);
   const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
   const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
   assert.equal((await app.availability(room.seat_id)).capacity, 6);
   assert.equal((await app.book(one, { ...room, members: 7 })).status, 400);
-  assert.equal((await app.book(one, room)).status, 201);
+  const reserved = await app.book(one, room);
+  assert.equal(reserved.status, 201);
   const qr = await fetch(app.host + '/api/qr/' + room.seat_id, { method: 'POST', headers: { cookie: staff } });
   assert.equal(qr.status, 200);
   assert.equal(qr.headers.get('content-type'), 'image/gif');
   assert.match(Buffer.from(await qr.arrayBuffer()).toString('ascii', 0, 6), /^GIF8[79]a$/);
   const token = app.library.db.prepare('SELECT token FROM seat_qr WHERE seat_id=?').get(room.seat_id).token;
   const checkin = cookie => app.api('/check-in', { method: 'POST', cookie, body: { token } });
-  assert.equal((await checkin(one)).status, 409);
+  assert.equal((await checkin(one)).status, 403);
   app.at('09:02');
-  assert.equal((await checkin(two)).status, 409);
-  assert.equal((await checkin(one)).status, 200);
+  assert.equal((await checkin(two)).status, 403);
+  assert.equal((await checkin(one)).status, 403);
+  assert.equal((await app.edit(staff, reserved.body.id, { action: 'checkin' })).status, 200);
   assert.equal((await app.availability(room.seat_id)).status, 'active');
   assert.equal((await app.api('/personal/issue', { method: 'POST', cookie: one, body: {
     seat_id: room.seat_id, category: 'photo', detail: 'Ảnh cần cập nhật' } })).status, 200);

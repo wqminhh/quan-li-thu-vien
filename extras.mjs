@@ -16,7 +16,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
 
   function bookingNotice(booking, action, bookingId = booking.id, detail = '') {
     const titles = { online: 'Đặt chỗ thành công', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
-      move: 'Thủ thư đã đổi chỗ', accepted: 'Đã xác nhận chỗ từ danh sách chờ' };
+      move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
+      checkin: 'Đã duyệt nhận chỗ', deny: 'Đã từ chối nhận chỗ' };
     if (!titles[action]) return;
     notify(booking.user_id, action + '-' + bookingId + '-' + (action === 'move' ? booking.seat_id : ''),
       titles[action], booking.seat_id + ' · ' + formatter.format(booking.starts) + (detail ? ' · ' + detail : ''));

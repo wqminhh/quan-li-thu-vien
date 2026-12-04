@@ -196,10 +196,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         return;
       }
       if (pathname === '/api/check-in' && method === 'POST') {
-        const { token: qrToken } = await readJson(request);
-        const result = library.qrCheckIn(viewer, qrToken);
-        broadcast();
-        return json(result);
+        throw new Problem(403, 'Hãy đến quầy để thủ thư duyệt nhận chỗ.');
       }
       if (pathname === '/api/bookings' && method === 'POST') {
         const result = library.booking(viewer, await readJson(request));

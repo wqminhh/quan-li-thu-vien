@@ -363,10 +363,16 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           if (hold) run("UPDATE waitlist SET state='cancelled' WHERE id=?", hold.id);
           break;
         case 'checkin':
-          requireValue(staff(actor), 'Chỉ thủ thư có thể xác nhận check-in.', 403);
-          requireValue(status === 'reserved' && now >= starts && now < ends, 'Lượt đặt chưa đến giờ hoặc đã quá hạn check-in.');
+          requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể duyệt nhận chỗ.', 403);
+          requireValue(status === 'reserved' && now >= starts - 10 * minute && now < ends,
+            'Có thể duyệt nhận chỗ từ 10 phút trước giờ bắt đầu đến khi hết hạn check-in.');
           run("UPDATE bookings SET status='active' WHERE id=?", id);
           run('INSERT INTO visits VALUES(?,?)', id, now);
+          break;
+        case 'deny':
+          requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể từ chối nhận chỗ.', 403);
+          requireValue(status === 'reserved' && kind === 'online', 'Lượt này đã được xử lý.', 409);
+          run("UPDATE bookings SET status='cancelled' WHERE id=?", id);
           break;
         case 'release':
           requireValue(status === 'active', 'Lượt này chưa được sử dụng hoặc đã kết thúc.');
@@ -412,7 +418,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       }
       const after = get('SELECT * FROM bookings WHERE id=?', id);
       audit(actor, id, action, before, after);
-      if (staff(actor) && ['cancel','move'].includes(action)) extras.bookingNotice(after, action, id);
+      if (staff(actor) && ['cancel','move','checkin','deny'].includes(action)) extras.bookingNotice(after, action, id);
       return after;
     });
   }
@@ -551,15 +557,18 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function history(actor, date, mine) {
     requireValue(actor, 'Đăng nhập để xem lịch.', 401);
+    const denied = "EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied";
     if (mine) {
-      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members FROM bookings b JOIN seats s ON s.id=b.seat_id
+      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${denied} FROM bookings b JOIN seats s ON s.id=b.seat_id
         JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
         ORDER BY starts DESC LIMIT 150`, actor.id);
     }
     requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
-    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,g.members FROM bookings b JOIN seats s ON s.id=b.seat_id
+    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,u.email,g.members,${denied},
+      EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered') AS awaiting_claim
+      FROM bookings b JOIN seats s ON s.id=b.seat_id
       JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id
       LEFT JOIN room_groups g ON g.booking_id=b.id
       WHERE b.starts<? AND b.ends>? ORDER BY starts`, dayStart(date) + day, dayStart(date));
@@ -592,24 +601,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     });
   }
 
-  function qrCheckIn(actor, token) {
-    requireValue(actor, 'Đăng nhập để check-in.', 401);
-    const now = clock();
-    const grace = settings().grace_minutes * minute;
-    return transaction(() => {
-      const item = get(`SELECT b.id,b.seat_id FROM bookings b JOIN seat_qr q ON q.seat_id=b.seat_id
-        WHERE q.token=? AND b.user_id=? AND b.status='reserved' AND b.starts<=? AND b.starts>? AND b.ends>?
-          AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state='offered')`,
-      clean(token), actor.id, now, now - grace, now);
-      requireValue(item, 'Tài khoản chưa có lượt có thể check-in tại chỗ này.', 409);
-      run("UPDATE bookings SET status='active' WHERE id=?", item.id);
-      run('INSERT INTO visits VALUES(?,?)', item.id, now);
-      return item;
-    });
-  }
-
   return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
-    findStudent, seatQR, qrCheckIn, extras,
+    findStudent, seatQR, extras,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),
     revision: () => get('SELECT value FROM revision WHERE id=1').value

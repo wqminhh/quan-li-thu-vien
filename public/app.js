@@ -20,7 +20,9 @@ const paths = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang sử dụng', blocked: 'Tạm ngưng',
-  closed: 'Ngoài giờ', cancelled: 'Đã hủy', released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
+  closed: 'Ngoài giờ', cancelled: 'Đã hủy', denied: 'Từ chối nhận chỗ', approved: 'Đã duyệt nhận chỗ',
+  released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
+const arrivalInstruction = 'Đến quầy và báo mã chỗ cho thủ thư trước giờ đặt 5–10 phút. Chỉ vào ngồi từ giờ đã đặt sau khi được duyệt.';
 const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
 const amenities = { outlet: ['bolt', 'Ổ cắm'], window: ['sun', 'Gần cửa sổ'], accessible: ['access', 'Dễ tiếp cận'] };
 const minute = 60_000;
@@ -457,13 +459,21 @@ function renderDetail(seat) {
       + picture(zone.photo, 'Ảnh khu ' + zone.name) + '</details>' : '')
     + '<button id="reserve" class="button" type="button"' + (!state.loading && seat.status === 'free' ? '' : ' disabled') + '>'
     + (state.walking ? 'Xác nhận xếp chỗ' : 'Đặt chỗ này') + icon('arrow') + '</button>'
-    + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
+    + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="seat-agenda" type="button">Xem lịch và người đặt</button>'
+      + '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
       : '<div class="detail-actions"><button class="button secondary" id="favorite-seat" type="button" aria-pressed="'
         + state.favoriteIds.has(seat.id) + '">' + (state.favoriteIds.has(seat.id) ? 'Bỏ yêu thích' : 'Lưu yêu thích')
         + '</button><button class="button secondary" id="issue-seat" type="button">Báo sự cố</button></div>') + '</div>';
   $('#reserve').onclick = () => confirmBooking(seat);
   const block = $('#block-seat');
   if (block) block.onclick = () => blockSeat(seat);
+  const seatAgenda = $('#seat-agenda');
+  if (seatAgenda) seatAgenda.onclick = () => {
+    $('#agenda-date').value = zoneDate(state.last.starts);
+    $('#agenda-seat').value = seat.id;
+    void refreshAgenda();
+    $('#agenda-title').scrollIntoView({ block: 'start' });
+  };
   const favorite = $('#favorite-seat');
   if (favorite) favorite.onclick = () => {
     const toggle = async () => {
@@ -533,9 +543,9 @@ function confirmBooking(seat) {
       toast('Đã xếp chỗ ' + seat.id + ' đến ' + time(booking.ends) + '.');
       void refreshAgenda();
     } else {
-      dialog('Đặt chỗ thành công', '<div class="notice"><strong>' + esc(seat.id) + '</strong><p>'
-        + period(booking.starts, booking.ends) + '</p></div><p>Đến quầy thủ thư để xác nhận check-in trong '
-        + state.catalog.rules.grace_minutes + ' phút kể từ giờ bắt đầu.</p><a class="button" id="view-own" href="#cho-cua-toi">Xem Chỗ của tôi</a>');
+      dialog('Đã giữ chỗ · Chờ duyệt', '<div class="notice"><strong>' + esc(seat.id) + '</strong><p>'
+        + period(booking.starts, booking.ends) + '</p></div><p>' + arrivalInstruction
+        + '</p><a class="button" id="view-own" href="#cho-cua-toi">Xem Chỗ của tôi</a>');
       $('#view-own').onclick = () => modal.close();
     }
   });
@@ -569,14 +579,14 @@ function blockSeat(seat) {
   });
 }
 
-const actionLabels = { checkin: 'Xác nhận check-in', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
+const actionLabels = { checkin: 'Duyệt nhận chỗ', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
   extend: 'Gia hạn', move: 'Đổi chỗ' };
 
 function record(item, dispatch) {
   const actions = [];
   if (item.status === 'reserved') {
-    if (dispatch || Date.now() < item.starts) actions.push('cancel');
-    if (dispatch && Date.now() >= item.starts) actions.push('checkin');
+    if (dispatch && !item.awaiting_claim) actions.push('checkin', 'deny');
+    else if (dispatch || Date.now() < item.starts) actions.push('cancel');
   }
   if (item.status === 'active') actions.push('release');
   if (['active','reserved'].includes(item.status)) {
@@ -586,11 +596,15 @@ function record(item, dispatch) {
   if (item.status === 'blocked' && dispatch) actions.push('cancel');
   const name = dispatch ? item.name || item.guest : null;
   const historic = !state.catalog.floors.some(floor => floor.id === item.floor_id);
+  const status = item.denied ? 'denied' : item.status === 'active' && Date.now() < item.starts ? 'approved' : item.status;
+  const statusBadge = item.status === 'reserved' && !item.awaiting_claim
+    ? '<span class="badge reserved">Chờ duyệt tại quầy</span>' : badge(status);
   return '<article class="record panel"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
-    + '</h3>' + badge(item.status) + '</div><p class="muted">' + period(item.starts, item.ends)
-    + (name ? ' · ' + esc(name) + (item.student_code ? ' (' + esc(item.student_code) + ')' : '') : '')
+    + '</h3>' + statusBadge + '</div><p class="muted">' + period(item.starts, item.ends)
     + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '')
     + (historic ? ' · Sơ đồ cũ' : '') + '</p>'
+    + (name ? '<p><strong>' + esc(name) + '</strong>' + (item.student_code ? ' · Mã tra cứu ' + esc(item.student_code) : '') + '</p>' : '')
+    + (dispatch && item.email ? '<p class="muted">' + esc(item.email) + '</p>' : '')
     + (actions.length ? '<div class="actions">' + actions.map(action => '<button class="button secondary" type="button" data-record="'
       + item.id + '" data-action="' + action + '">' + actionLabels[action] + '</button>').join('') + '</div>' : '') + '</article>';
 }
@@ -605,7 +619,9 @@ async function refreshAgenda() {
   try {
     const items = await api('/api/bookings?' + (mine ? 'mine=1' : 'date=' + encodeURIComponent($('#agenda-date').value)));
     if (request !== state.agendaRequests || records !== $('#records')) return;
-    records.innerHTML = items.length ? items.map(item => record(item, dispatch)).join('')
+    const seat = dispatch ? $('#agenda-seat').value.trim().toUpperCase() : '';
+    const visible = seat ? items.filter(item => item.seat_id === seat) : items;
+    records.innerHTML = visible.length ? visible.map(item => record(item, dispatch)).join('')
       : '<div class="panel empty">Chưa có lượt sử dụng.</div>';
     records.onclick = event => {
       const button = event.target.closest('[data-record]');
@@ -656,7 +672,9 @@ function editRecord(item, action) {
   }
   if (action === 'move') fields = '<label>Mã chỗ mới<input name="seat_id" placeholder="VD: T2-A01" required></label>';
   dialog(actionLabels[action], '<p>' + esc(item.seat_id) + ' · ' + period(item.starts, item.ends)
-    + '</p><form>' + fields + '<p class="error" role="alert"></p><button class="button" type="submit">' + actionLabels[action] + '</button></form>');
+    + '</p>' + (action === 'checkin' ? '<p>Duyệt sau khi sinh viên báo tại quầy. Giờ sử dụng bắt đầu theo lịch đặt.</p>'
+      : action === 'deny' ? '<p>Chỗ sẽ được giải phóng và sinh viên sẽ nhận thông báo.</p>' : '')
+    + '<form>' + fields + '<p class="error" role="alert"></p><button class="button" type="submit">' + actionLabels[action] + '</button></form>');
   modalForm(async data => {
     await api('/api/bookings/' + item.id, 'PATCH', { action, minutes: Number(data.get('minutes')), seat_id: data.get('seat_id')?.trim().toUpperCase() });
     modal.close();
@@ -703,14 +721,16 @@ function route() {
       void refreshAvailability();
     };
     other.className = 'staff-agenda';
-    other.innerHTML = '<div class="page-heading"><h2>Lịch sử dụng</h2><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
-      + zoneDate(state.catalog.now) + '"></label></div><div id="records" class="records"></div><div id="staff-tools" class="supplement-grid"></div>';
+    other.innerHTML = '<div class="page-heading"><h2 id="agenda-title">Lịch sử dụng</h2><div class="actions"><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
+      + zoneDate(state.catalog.now) + '"></label><label>Mã chỗ<input id="agenda-seat" placeholder="Tất cả chỗ"></label></div></div>'
+      + '<div id="records" class="records"></div><div id="staff-tools" class="supplement-grid"></div>';
     $('#agenda-date').onchange = () => void refreshAgenda();
+    $('#agenda-seat').oninput = () => void refreshAgenda();
     staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now), block: id => blockSeat({ id }) });
   } else if (page === 'cho-cua-toi') {
     other.innerHTML = '<div class="page-heading"><h1>Chỗ của tôi</h1></div>'
-      + (user ? '<div class="notice">Đến quầy thủ thư để check-in trong ' + state.catalog.rules.grace_minutes
-        + ' phút kể từ giờ bắt đầu.</div><br><div id="records" class="records"></div><div id="personal" class="supplement-grid"></div>'
+      + (user ? '<div class="notice">' + arrivalInstruction
+        + '</div><br><div id="records" class="records"></div><div id="personal" class="supplement-grid"></div>'
         : '<div class="panel record"><p>Đăng nhập để xem và quản lý lượt đặt của bạn.</p><div><button id="own-login" class="button">Đăng nhập</button></div></div>');
     if (!user) $('#own-login').onclick = () => signIn();
   } else if (page === 'quan-tri') {
@@ -719,26 +739,14 @@ function route() {
   const availabilityReady = refreshAvailability();
   void refreshAgenda();
   void refreshPersonal();
-  if (qr) showCheckIn(qr[1]);
+  if (qr) {
+    dialog('Nhận chỗ tại quầy', '<p>' + arrivalInstruction
+      + '</p><a class="button" href="#cho-cua-toi" id="qr-own">Xem Chỗ của tôi</a>');
+    $('#qr-own').onclick = () => modal.close();
+  }
   return availabilityReady;
 }
 
-function showCheckIn(token) {
-  if (!state.catalog.viewer) {
-    dialog('Check-in tại chỗ', '<p>Đăng nhập bằng tài khoản đã đặt chỗ để tiếp tục.</p>'
-      + '<button class="button" id="login-check-in" type="button">Đăng nhập</button>');
-    $('#login-check-in').onclick = () => signIn();
-    return;
-  }
-  dialog('Check-in tại chỗ', '<p>Xác nhận rằng bạn đã đến chỗ đặt.</p><form><p class="error" role="alert"></p>'
-    + '<button class="button" type="submit">Xác nhận check-in</button></form>');
-  modalForm(async () => {
-    const booking = await api('/api/check-in', 'POST', { token });
-    modal.close();
-    location.hash = '#cho-cua-toi';
-    toast('Đã check-in tại chỗ ' + booking.seat_id + '.');
-  });
-}
 function queueRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
