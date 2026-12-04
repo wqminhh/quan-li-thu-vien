@@ -41,7 +41,7 @@ const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const badge = status => '<span class="badge ' + stateClass(status) + '">' + labels[status] + '</span>';
 const modal = $('#dialog');
 const state = { catalog: null, floor: null, zone: null, seat: null, seats: [], last: null, page: '', view: 'map',
-  walking: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
+  walking: false, loading: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
 let toastTimer;
 let refreshTimer;
 
@@ -234,19 +234,28 @@ async function refreshAvailability() {
   const request = ++state.requests;
   const times = slot();
   if (!times) {
+    state.loading = false;
     state.seats = [];
     state.last = null;
     renderMap();
     return;
   }
+  state.loading = true;
+  $('#map-content').setAttribute('aria-busy', 'true');
+  $('#wait-button').disabled = true;
+  const reserve = $('#reserve');
+  if (reserve) reserve.disabled = true;
+  $('#detail').querySelectorAll('[data-slot]').forEach(button => { button.disabled = true; });
   try {
     const result = await api('/api/availability?' + new URLSearchParams(times));
     if (request !== state.requests) return;
+    state.loading = false;
     state.seats = result.seats;
     state.last = result;
     renderMap();
   } catch (error) {
     if (request !== state.requests) return;
+    state.loading = false;
     state.last = null;
     state.seats = [];
     renderMap(error.message);
@@ -265,7 +274,7 @@ function renderMap(error) {
   $('#map-period').textContent = periodCaption;
   const holder = $('#map-content');
   const focused = holder.contains(document.activeElement) ? document.activeElement.dataset.seat : null;
-  holder.setAttribute('aria-busy', 'false');
+  holder.setAttribute('aria-busy', String(state.loading));
   const button = (seat, grid) => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
     + '" aria-pressed="' + (seat.id === state.seat) + '"' + (grid ? ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + (seat.y + 1) + '"' : '')
     + '>' + esc(seat.id) + '<small>' + labels[seat.status] + '</small></button>';
@@ -286,6 +295,7 @@ function renderMap(error) {
   const zoneSeats = state.seats.filter(seat => seat.zone_id === state.zone && !seat.capacity);
   $('#wait-button').hidden = state.walking || !state.last || !zoneSeats.length
     || zoneSeats.some(seat => ['free','closed'].includes(seat.status));
+  $('#wait-button').disabled = state.loading;
   renderDetail(selected);
 }
 
@@ -308,18 +318,20 @@ function renderDetail(seat) {
   const description = seat.photo === '/library.png' ? 'Ảnh minh họa cho chỗ ' + seat.id : 'Ảnh chỗ ' + seat.id;
   const chips = Object.entries(amenities).filter(([key]) => seat[key])
     .map(([, [symbol, name]]) => '<span class="chip">' + icon(symbol) + name + '</span>').join('');
-  const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '">' + time(stamp) + '</button>').join('');
+  const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '"'
+    + (state.loading ? ' disabled' : '') + '>' + time(stamp) + '</button>').join('');
+  const duration = (state.last.ends - state.last.starts) / minute;
   const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
   detail.innerHTML = picture(seat.photo, description, seat.photo === '/library.png' ? 'Ảnh minh họa' : '')
     + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
     + '<p>' + esc(floor?.name) + ' · ' + esc(zone?.name) + '</p><div class="chips">' + chips
     + (seat.capacity ? '<span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>' : '')
     + (seat.board ? '<span class="chip">Bảng viết</span>' : '') + (seat.screen ? '<span class="chip">Màn hình</span>' : '') + '</div>' + latest
-    + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống trong ngày</summary><div>'
-      + (slots || '<p>Không còn khung trống.</p>') + '</div></details>' : '')
+    + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống đủ ' + duration + ' phút</summary><div>'
+      + (slots || '<p>Không còn giờ trống cho thời lượng này.</p>') + '</div></details>' : '')
     + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
       + picture(zone.photo, 'Ảnh khu ' + zone.name, zone.photo === '/library.png' ? 'Ảnh minh họa' : '') + '</details>' : '')
-    + '<button id="reserve" class="button" type="button"' + (seat.status === 'free' ? '' : ' disabled') + '>'
+    + '<button id="reserve" class="button" type="button"' + (!state.loading && seat.status === 'free' ? '' : ' disabled') + '>'
     + (state.walking ? 'Xác nhận xếp chỗ' : 'Đặt chỗ này') + icon('arrow') + '</button>'
     + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
       : '<div class="detail-actions"><button class="button secondary" id="favorite-seat" type="button" aria-pressed="'
@@ -356,16 +368,14 @@ function renderDetail(seat) {
   }
   detail.querySelectorAll('[data-slot]').forEach(button => button.onclick = () => {
     const stamp = Number(button.dataset.slot);
-    if (![...$('#start').options].some(option => Number(option.value) === stamp)) {
-      $('#duration').value = state.catalog.rules.min_minutes;
-      populateTime();
-    }
+    if (state.loading || ![...$('#start').options].some(option => Number(option.value) === stamp)) return;
     $('#start').value = stamp;
     void refreshAvailability();
   });
 }
 
 function confirmBooking(seat) {
+  if (state.loading || !state.last) return;
   if (!state.catalog.viewer) return signIn(() => {
     const current = state.seats.find(item => item.id === seat.id);
     if (current?.status === 'free') confirmBooking(current);

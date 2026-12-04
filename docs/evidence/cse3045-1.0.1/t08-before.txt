@@ -1,0 +1,30 @@
+Ngày ghi log: 2026-12-04 20:33:19 (Asia/Ho_Chi_Minh)
+✖ giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang chọn (298.9476ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 413.898
+
+✖ failing tests:
+
+test at test\library.test.mjs:228:1
+✖ giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang chọn (298.9476ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(!hour.slots.includes(time('09:30')))
+
+      at TestContext.<anonymous> (test/library.test.mjs:236:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

@@ -160,13 +160,14 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     requireValue(validTime(starts) && validTime(ends) && ends > starts && ends - starts <= day,
       'Khung giờ xem sơ đồ không hợp lệ.');
     const date = zoneDate(starts);
+    const midnight = dayStart(date);
     const hours = opening(date);
-    const close = hours ? dayStart(date) + hours.closes * minute : null;
+    const close = hours ? midnight + hours.closes * minute : null;
     const seats = all(`SELECT s.*, z.floor_id,r.capacity,r.board,r.screen FROM seats s JOIN zones z ON z.id=s.zone_id
       LEFT JOIN rooms r ON r.seat_id=s.id
       WHERE s.published=1 ORDER BY s.y,s.x,s.id`);
     const conflicts = all(`SELECT seat_id,status,starts,ends FROM bookings WHERE ${busy}
-      AND starts<? AND ends>? ORDER BY starts`, Math.max(ends, close || ends), Math.min(starts, Math.max(now, dayStart(date))));
+      AND starts<? AND ends>? ORDER BY starts`, Math.max(ends, close || ends), Math.min(starts, Math.max(now, midnight)));
     const bySeat = new Map();
     for (const booking of conflicts) {
       if (!bySeat.has(booking.seat_id)) bySeat.set(booking.seat_id, []);
@@ -174,6 +175,17 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     }
     const rank = { blocked: 3, active: 2, reserved: 1 };
     const rule = settings();
+    const duration = params.mode === 'live' ? rule.min_minutes : (ends - starts) / minute;
+    const canSuggest = hours && integer(duration, rule.min_minutes, rule.max_minutes)
+      && duration % rule.step_minutes === 0
+      && midnight <= dayStart(zoneDate(now)) + rule.advance_days * day;
+    const candidates = [];
+    if (canSuggest) {
+      const first = Math.ceil(Math.max(hours.opens, (now - midnight) / minute) / rule.step_minutes) * rule.step_minutes;
+      for (let slot = first; slot + duration <= hours.closes; slot += rule.step_minutes) {
+        candidates.push({ starts: midnight + slot * minute, ends: midnight + (slot + duration) * minute });
+      }
+    }
     for (const seat of seats) {
       const schedule = bySeat.get(seat.id) || [];
       seat.status = seat.availableUntil = null;
@@ -185,22 +197,12 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
         if (!seat.status || rank[state] > rank[seat.status]) seat.status = state;
       }
       seat.status ||= insideHours(starts, ends) ? 'free' : 'closed';
-      if (close && hours && starts >= dayStart(date) + hours.opens * minute) {
+      if (hours && starts >= midnight + hours.opens * minute) {
         const limit = Math.min(close, schedule.find(item => item.ends > starts)?.starts ?? close);
         seat.availableUntil = limit > starts ? limit : null;
       }
-      seat.slots = [];
-      if (hours && close) {
-        for (let slot = hours.opens; slot < hours.closes; slot++) {
-          if (slot % rule.step_minutes !== 0) continue;
-          const time = dayStart(date) + slot * minute;
-          const end = time + rule.min_minutes * minute;
-          if (time >= Math.max(now, dayStart(date))
-            && end <= close && !schedule.some(item => item.starts < end && item.ends > time)) {
-            seat.slots.push(time);
-          }
-        }
-      }
+      seat.slots = candidates.filter(slot => !schedule.some(item => item.starts < slot.ends && item.ends > slot.starts))
+        .map(slot => slot.starts);
     }
     return { starts, ends, seats };
   }

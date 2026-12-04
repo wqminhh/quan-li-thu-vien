@@ -10,6 +10,8 @@
 | 4 | Đối chiếu thành phần và thiết kế thay đổi ở đường phục vụ giờ trống | [Kiến trúc](ARCHITECTURE.md), [thiết kế thay đổi](#4-thiết-kế-thay-đổi) |
 | 5 | Chốt WBS, ước lượng, phụ thuộc, điểm kiểm và kế hoạch quản lý thay đổi | [Kế hoạch 4 tuần](PLAN.md), [rủi ro](RISKS.md), [backlog phiên này](#5-backlog-của-lần-cập-nhật) |
 | 6 | Liên kết từ yêu cầu đến test, log và tag | [Danh mục bằng chứng](#6-truy-vết-và-quy-ước) |
+| 7 | Tích hợp giờ gợi ý đúng thời lượng và khóa xác nhận khi chờ phản hồi | [Thay đổi mã](#7-phát-triển-và-tích-hợp) |
+| 8 | Tái hiện lỗi, sửa và kiểm lại API, SQLite cùng hai phiên Chrome | [Kiểm thử](#8-kiểm-thử-và-cải-tiến) |
 
 ## 1. Chọn bài toán
 
@@ -66,3 +68,11 @@ Quản lý thay đổi bằng tiêu chí chấp nhận và ca hồi quy. Rủi r
 ## 6. Truy vết và quy ước
 
 Mỗi nhóm thay đổi có commit riêng. Biên bản và log phát hành nằm trong repo. Ghi ngày thật, mức đạt và phần chưa chạy. Lịch sử Git bốn tuần không thể suy ra từ WBS. Tra theo [README](../README.md), [yêu cầu](PROJECT.md), [kiểm thử](TEST-REPORT.md) và [bàn giao](RELEASE.md).
+
+## 7. Phát triển và tích hợp
+
+Ngày 04/12/2026, ứng viên giờ được chuyển sang tính từ thời lượng yêu cầu tại [library.mjs](../library.mjs). [Giao diện](../public/app.js) giữ lựa chọn thời lượng, phát yêu cầu mới và khóa đặt cho đến khi bản đồ phản hồi. REST, SSE và quy tắc SQLite tiếp tục được kiểm qua đường vào của ứng dụng.
+
+## 8. Kiểm thử và cải tiến
+
+Chạy ca [T08 trên mã cũ](evidence/cse3045-1.0.1/t08-before.txt) trước khi sửa. Assertion đúng tình huống 09:30 thất bại. Sau khi sửa, [8 ca API và SQLite](evidence/cse3045-1.0.1/api-tests.txt) đạt, và [Chrome](evidence/cse3045-1.0.1/browser-check.txt) xác nhận thời lượng, khóa nút khi đang tải và đồng bộ. Không cần thay đổi schema hay di trú dữ liệu cho cải tiến này.

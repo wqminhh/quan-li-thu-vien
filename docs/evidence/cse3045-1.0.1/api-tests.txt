@@ -1,0 +1,21 @@
+Ngày ghi log: 2026-12-04 20:34:27 (Asia/Ho_Chi_Minh)
+
+> quan-li-thu-vien@1.0.0 test
+> node --test
+
+✔ hai sinh viên tranh cùng ghế, API giữ danh tính riêng và cho phép lượt liền nhau (280.9483ms)
+✔ lượt trực tiếp cạnh tranh với lượt online và SSE báo thay đổi cho phiên xem sơ đồ (232.2873ms)
+✔ checkpoint, trả sớm, quá hạn tự động, chặn gia hạn và đổi chỗ nguyên tử (532.3788ms)
+✔ giờ mở cửa, ngày nghỉ, tạm ngưng, ảnh và quyền quản trị (269.5925ms)
+✔ ràng buộc cơ sở dữ liệu chặn chèn và sửa xung đột từ kết nối độc lập (209.6243ms)
+✔ danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quyền xác nhận (281.5208ms)
+✔ phòng nhóm, QR đúng tài khoản và giờ, báo sự cố và xuất CSV (285.9304ms)
+✔ giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang chọn (228.1183ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2426.3292

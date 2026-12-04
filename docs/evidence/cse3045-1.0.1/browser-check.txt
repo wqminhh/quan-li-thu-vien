@@ -1,0 +1,5 @@
+Ngày ghi log: 2026-12-04 20:34:30 (Asia/Ho_Chi_Minh)
+Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.
+Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.

@@ -224,3 +224,22 @@ test('phòng nhóm, QR đúng tài khoản và giờ, báo sự cố và xuất 
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(await csv.text(), /Tỷ lệ/);
 });
+
+test('giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang chọn', async t => {
+  const app = await fixture(t);
+  const student = await app.login('sinhvien');
+  const admin = await app.login('admin');
+  assert.equal((await app.book(student, { ...defaults, starts: end, ends: time('11:00') })).status, 201);
+
+  const hour = await app.availability(defaults.seat_id);
+  assert.ok(hour.slots.includes(time('09:00')));
+  assert.ok(!hour.slots.includes(time('09:30')));
+  assert.ok(hour.slots.includes(time('11:00')));
+  assert.ok(!hour.slots.includes(time('20:30')));
+
+  const halfHour = await app.availability(defaults.seat_id, start, time('09:30'));
+  assert.ok(halfHour.slots.includes(time('09:30')));
+  assert.ok(halfHour.slots.includes(time('20:30')));
+  assert.equal((await app.admin(admin, 'holiday', { date: '2026-12-07', name: 'Nghỉ thử' })).status, 200);
+  assert.deepEqual((await app.availability(defaults.seat_id)).slots, []);
+});

@@ -1,5 +1,16 @@
 # Kiểm thử và tự nghiệm thu
 
+## Bổ sung tại v1.0.1-cse3045
+
+| Ca | Yêu cầu | Kết quả |
+| --- | --- | --- |
+| T08 | US-01a / FR-01 | Trước sửa, 09:30 vẫn xuất hiện cho lượt 60 phút dù ghế bận từ 10:00. Sau sửa, 09:30 chỉ xuất hiện khi chọn 30 phút. Ca kiểm thêm giờ liền kề, mốc đóng cửa và ngày nghỉ. |
+| B01 mở rộng | FR-02 / NFR-01 | Khi cố tình trì hoãn phản hồi, bản đồ báo bận và nút đặt bị khóa. Chọn 09:30 giữ 30 phút, sơ đồ và hộp xác nhận cùng hiện 09:30–10:00. Hai phiên vẫn đồng bộ qua SSE. |
+
+Đã chạy lại **8/8 ca API và SQLite**, cùng bài kiểm Chrome hai phiên ở 390 px và 1440 px. Bằng chứng riêng của bản cải tiến gồm [T08 trước khi sửa](evidence/cse3045-1.0.1/t08-before.txt), [log API sau sửa](evidence/cse3045-1.0.1/api-tests.txt), [log trình duyệt](evidence/cse3045-1.0.1/browser-check.txt), [phiên sinh viên](evidence/cse3045-1.0.1/student-realtime.png) và [phiên thủ thư](evidence/cse3045-1.0.1/staff-dispatch.png).
+
+## Mốc kiểm chứng gốc v1.0.0-cse3045
+
 **Ngày chạy 04/12/2026 · Node.js 26.9.0 · Windows**. Ca tự động sử dụng ngày và giờ cố định trong cơ sở dữ liệu thử. Ngày hiển thị trong ảnh thuộc fixture, ngày chạy ở đầu log.
 
 | Ca | Yêu cầu | Kiểm chứng | Kết quả |

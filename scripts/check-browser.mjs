@@ -11,6 +11,9 @@ const fixed = Date.parse('2026-12-07T08:59:00+07:00');
 const evidence = process.env.EVIDENCE_DIR || 'shots';
 await mkdir(evidence, { recursive: true });
 const library = openLibrary(':memory:', { demo: true, clock: () => fixed });
+const staffFixture = library.viewer(library.login('thuthu@thu-vien.example', 'ThuVien123!'));
+library.booking(staffFixture, { kind: 'block', seat_id: 'T1-A03',
+  starts: Date.parse('2026-12-07T10:00:00+07:00'), ends: Date.parse('2026-12-07T11:00:00+07:00') });
 const server = makeServer(library);
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = 'http://127.0.0.1:' + server.address().port;
@@ -89,8 +92,36 @@ try {
   await login(mobile, 'sinhvien');
   await mobile.click('[data-seat="T1-A03"]');
   assert.match(await mobile.evaluate('document.querySelector("#detail img").alt'), /T1-A03/);
+  await mobile.until('!document.querySelector("#reserve").disabled', 'bản đồ 60 phút');
+  const early = String(Date.parse('2026-12-07T09:00:00+07:00'));
+  const halfHour = String(Date.parse('2026-12-07T09:30:00+07:00'));
+  const suggested = stamp => '[data-slot="' + stamp + '"]';
+  const exists = (page, selector) => page.evaluate('!!document.querySelector(' + JSON.stringify(selector) + ')');
+  assert.equal(await exists(mobile, suggested(early)), true);
+  assert.equal(await exists(mobile, suggested(halfHour)), false);
+  await mobile.evaluate(`(() => {
+    const original = window.fetch;
+    window.fetch = (url, ...rest) => {
+      if (!String(url).startsWith('/api/availability')) return original(url, ...rest);
+      window.fetch = original;
+      return new Promise(resolve => { window.releaseAvailability = () => resolve(original(url, ...rest)); });
+    };
+    const duration = document.querySelector('#duration');
+    duration.value = '30';
+    duration.dispatchEvent(new Event('change'));
+  })()`);
+  assert.equal(await mobile.evaluate('document.querySelector("#map-content").getAttribute("aria-busy")'), 'true');
+  assert.equal(await mobile.evaluate('document.querySelector("#reserve").disabled'), true);
   await mobile.click('#reserve');
-  assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:00/s);
+  assert.equal(await mobile.evaluate('document.querySelector("dialog").open'), false);
+  await mobile.evaluate('window.releaseAvailability()');
+  await mobile.until('!!document.querySelector(' + JSON.stringify(suggested(halfHour)) + ')', 'gợi ý 30 phút');
+  await mobile.click(suggested(halfHour));
+  await mobile.until('document.querySelector("#map-period").textContent.includes("09:30 – 10:00") && !document.querySelector("#reserve").disabled',
+    'khoảng gợi ý khớp sơ đồ');
+  assert.equal(await mobile.evaluate('document.querySelector("#duration").value'), '30');
+  await mobile.click('#reserve');
+  assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:30 – 10:00/s);
   await mobile.evaluate('document.querySelector(".modal form").requestSubmit()');
   await mobile.until('document.querySelector("#modal-title")?.textContent === "Đặt chỗ thành công"', 'xác nhận đặt');
   await mobile.click('#view-own');
@@ -119,6 +150,7 @@ try {
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
   console.log(mode);
+  console.log('Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.');
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
 } finally {
   socket?.close();
