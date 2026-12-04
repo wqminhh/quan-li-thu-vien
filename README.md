@@ -40,7 +40,7 @@ Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Lần đầu chạy, máy c
 
 Mật khẩu mẫu là `ThuVien123!`. Trong hộp **Đăng nhập**, mở **Dùng tài khoản thử** và chọn vai trò để vào ngay.
 
-Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.vju.ac.vn`, đặt mật khẩu đúng 8 chữ số và nhập lại mật khẩu. Chữ số 0 ở đầu được giữ nguyên. Bản demo tạo tài khoản và đăng nhập ngay. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất. Bấm tên tài khoản ở đầu trang để xem mã tra cứu tại quầy hoặc đăng xuất.
+Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.vju.ac.vn`, đặt mật khẩu từ 8 đến 256 chữ số và nhập lại mật khẩu. Chữ số 0 ở đầu được giữ nguyên. Bản demo tạo tài khoản và đăng nhập ngay. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất. Bấm tên tài khoản ở đầu trang để xem mã tra cứu tại quầy hoặc đăng xuất.
 
 ## Sử dụng
 

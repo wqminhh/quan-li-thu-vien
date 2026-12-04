@@ -107,14 +107,14 @@ function signIn(after, mode = 'login', email = '') {
   const signup = mode === 'register';
   const config = state.catalog?.registration;
   const action = signup ? 'Tạo tài khoản' : 'Đăng nhập';
-  const newPasswordAttrs = 'autocomplete="new-password" inputmode="numeric" pattern="[0-9]{8}" title="Nhập đúng 8 chữ số"';
+  const newPasswordAttrs = 'autocomplete="new-password" inputmode="numeric" pattern="[0-9]{8,256}" title="Nhập từ 8 đến 256 chữ số"';
   const passwordAttrs = signup ? newPasswordAttrs + ' aria-describedby="password-hint"' : 'autocomplete="current-password"';
   dialog(signup ? 'Đăng ký sinh viên' : 'Đăng nhập thư viện',
     '<form class="auth-form"><label>' + (signup ? 'Email sinh viên' : 'Email trường') + '<input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="160" required></label>'
     + (signup ? '<small>Dùng email có đuôi @' + esc(config.domain) + '.</small>' : '')
     + '<label for="auth-password">Mật khẩu</label><div class="password-field"><input id="auth-password" name="password" type="password" maxlength="256" ' + passwordAttrs + ' required>'
     + '<button type="button" id="show-password" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>'
-    + (signup ? '<small id="password-hint">Dùng đúng 8 chữ số.</small><label>Nhập lại mật khẩu<input name="confirmPassword" type="password" ' + newPasswordAttrs + ' required></label>' : '')
+    + (signup ? '<small id="password-hint">Dùng ít nhất 8 chữ số.</small><label>Nhập lại mật khẩu<input name="confirmPassword" type="password" maxlength="256" ' + newPasswordAttrs + ' required></label>' : '')
     + '<p class="error" role="alert"></p><button class="button" type="submit">' + (signup && config.verify ? 'Gửi mã xác nhận' : action) + '</button></form>'
     + (config?.enabled ? '<p class="auth-switch">' + (signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?')
       + ' <button id="switch-auth" type="button">' + (signup ? 'Đăng nhập' : 'Đăng ký') + '</button></p>' : '')
@@ -128,7 +128,7 @@ function signIn(after, mode = 'login', email = '') {
       const { email, password, confirmPassword } = form.elements;
       const address = email.value.trim().toLowerCase();
       email.setCustomValidity(address && !address.endsWith('@' + config.domain) ? 'Dùng email sinh viên có đuôi @' + config.domain + '.' : '');
-      password.setCustomValidity(password.validity.patternMismatch ? 'Mật khẩu phải gồm đúng 8 chữ số.' : '');
+      password.setCustomValidity(password.validity.patternMismatch ? 'Mật khẩu phải gồm từ 8 đến 256 chữ số.' : '');
       confirmPassword.setCustomValidity(confirmPassword.value && confirmPassword.value !== password.value ? 'Mật khẩu nhập lại chưa khớp.' : '');
     };
     form.addEventListener('input', validate);

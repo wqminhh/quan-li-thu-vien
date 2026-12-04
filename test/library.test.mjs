@@ -66,7 +66,7 @@ test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăn
   const app = await fixture(t);
   const body = { email: '  SINHVIEN3@ST.VJU.AC.VN ', password: '01234567', confirmPassword: '01234567', role: 'admin', student_code: 'SV001' };
   const submit = data => app.api('/register', { method: 'POST', body: data });
-  for (const password of ['1234567', '123456789', '1234567a', '12345678 ', 12345678]) {
+  for (const password of ['1234567', '1'.repeat(257), '1234567a', '12345678 ', 12345678]) {
     assert.equal((await submit({ ...body, password, confirmPassword: password })).status, 400);
   }
   for (const email of ['ban@vju.ac.vn', 'ban@st.vju.ac.vn.example', 'ban@sub.st.vju.ac.vn']) {
@@ -89,7 +89,7 @@ test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăn
 
 test('tài khoản trường được cấp sau khi xác nhận mã gửi tới đúng miền', async t => {
   const closed = await fixture(t, { demo: false });
-  const body = { email: 'an@st.vju.ac.vn', password: '02345678', confirmPassword: '02345678' };
+  const body = { email: 'an@st.vju.ac.vn', password: '023456789', confirmPassword: '023456789' };
   assert.equal((await closed.api('/register', { method: 'POST', body })).status, 403);
   let message;
   const gateway = createServer(async (req, res) => {
