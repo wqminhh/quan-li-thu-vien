@@ -163,6 +163,10 @@ dialog::backdrop{background:#11273996}
 .auth-demo summary{cursor:pointer;padding:12px 0}
 #account{max-width:clamp(130px,24vw,280px);overflow:hidden;text-overflow:ellipsis;display:block;white-space:nowrap}
 #account svg{display:inline-block;vertical-align:middle;margin-right:5px}
+#notifications{position:relative;min-width:44px;min-height:44px}
+#unread-count{background:#1c476b;color:white;border-radius:99px;min-width:20px;padding:0 5px;text-align:center;font-size:11px}
+#notification-list p{overflow-wrap:anywhere}
+@media(max-width:530px){.notification-label{display:none}#unread-count{position:absolute;right:-5px;top:-5px}}
 @media(max-width:530px){.header-actions .connection span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.header-actions .connection{margin-right:4px}}
 #toast{position:fixed;z-index:5;bottom:22px;right:22px;max-width:min(450px,calc(100vw - 44px));padding:13px 17px;background:#183850;color:#fff;border-radius:9px;box-shadow:var(--shadow)}
 #toast.error-toast{background:#8e3429}

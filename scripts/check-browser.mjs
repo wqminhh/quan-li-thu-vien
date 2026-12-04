@@ -189,9 +189,17 @@ try {
   await staff.click('[data-seat="T1-A03"]');
   await staff.click('#seat-agenda');
   await staff.until('document.querySelector("#records")?.textContent.includes("ban_doc@st.vju.ac.vn")', 'thông tin người đặt theo ghế');
+  await staff.click('#notifications');
+  await staff.until('document.querySelector("#notification-list")?.textContent.includes("Có lượt đặt chờ duyệt")', 'thông báo cho thủ thư');
+  await staff.click('.modal-close');
+  await mobile.click('#notifications');
   await staff.click('[data-action="deny"]');
   await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
   await staff.until('document.querySelector("#records")?.textContent.includes("Từ chối nhận chỗ")', 'hiển thị quyết định');
+  await mobile.until('document.querySelector("#notification-list")?.textContent.includes("Đã từ chối nhận chỗ")', 'thông báo từ chối theo thời gian thực');
+  await mobile.click('#read-notifications');
+  await mobile.until('document.querySelector("#unread-count").hidden', 'đánh dấu đã đọc');
+  await mobile.click('.modal-close');
   await staff.evaluate('const field = document.querySelector("#agenda-seat"); field.value = ""; field.dispatchEvent(new Event("input"));');
   await staff.click('#walk-start');
   await staff.until('document.querySelector("#map-period").textContent.includes("Từ hiện tại")', 'sơ đồ trực tiếp');

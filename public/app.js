@@ -9,6 +9,7 @@ const paths = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/>',
   users: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m2 4a4 4 0 0 1 3 4v2"/>',
   user: '<circle cx="12" cy="8" r="3"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-.7 2.6-1.6.9L5 6l-2 3.5 2 1.9v1.2l-2 1.9L5 18l2.7-.5 1.6.9.7 2.6h4l.7-2.6 1.6-.9 2.7.5 2-3.5-2-1.9v-1.2l2-1.9L19 6l-2.7.5-1.6-.9L14 3z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/>',
@@ -291,6 +292,7 @@ async function loadCatalog() {
   $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   renderAccount(catalog.viewer);
+  $('#notifications').hidden = !catalog.viewer;
   $('#register').hidden = Boolean(catalog.viewer) || !catalog.registration?.enabled;
   const today = zoneDate(catalog.now);
   const hours = opening(today);
@@ -632,20 +634,54 @@ async function refreshAgenda() {
   }
 }
 
+$('#notifications').onclick = () => {
+  dialog('Thông báo', '<div id="notification-list" class="records"><p class="muted">Đang tải thông báo…</p></div>');
+  void refreshPersonal();
+};
+
+function renderNotifications(data) {
+  $('#unread-count').hidden = !data.unread;
+  $('#unread-count').textContent = data.unread > 99 ? '99+' : data.unread;
+  $('#notifications').setAttribute('aria-label', data.unread ? 'Thông báo, ' + data.unread + ' chưa đọc' : 'Thông báo');
+  const list = $('#notification-list');
+  if (!modal.open || !list) return;
+  const content = (data.unread ? '<button class="button secondary" type="button" id="read-notifications">Đánh dấu tất cả đã đọc</button>' : '')
+    + (data.notifications.length ? data.notifications.map(item =>
+      '<article class="' + (item.seen ? 'supplement-row' : 'notice') + '"><strong>' + esc(item.title)
+      + '</strong><p>' + esc(item.detail) + '</p><small>' + dateLabel(item.created) + ' · ' + time(item.created) + '</small></article>').join('')
+      : '<p class="muted">Chưa có thông báo.</p>');
+  if (list.innerHTML === content) return;
+  list.innerHTML = content;
+  const read = $('#read-notifications');
+  if (read) read.onclick = async () => {
+    read.disabled = true;
+    try {
+      await api('/api/personal/read', 'POST');
+      await refreshPersonal();
+      if (modal.open && list.isConnected && !$('#read-notifications')) $('.modal-close').focus();
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      read.disabled = false;
+    }
+  };
+}
+
 async function refreshPersonal(redraw = false) {
   const request = ++state.personalRequest;
   if (!state.catalog?.viewer) {
     state.favoriteIds.clear();
+    $('#unread-count').hidden = true;
     return;
   }
-  if (state.page !== 'cho-cua-toi' && state.page !== 'dat-cho') return;
   try {
     const data = await api('/api/personal');
     if (request !== state.personalRequest) return;
+    renderNotifications(data);
     const previous = state.favoriteIds;
     state.favoriteIds = new Set(data.favorites.map(item => item.seat_id));
     if (state.page === 'cho-cua-toi') {
-      personalPanel($('#personal'), data, { api, toast, esc, time, dateLabel, period,
+      personalPanel($('#personal'), data, { api, toast, esc, time, period,
         refresh: () => Promise.all([refreshPersonal(), refreshAgenda()]), openSeat: item => {
           state.zone = item.zone_id;
           state.seat = item.seat_id;
@@ -656,6 +692,8 @@ async function refreshPersonal(redraw = false) {
     if (state.page === 'dat-cho' && (redraw || previous.size !== state.favoriteIds.size
       || [...previous].some(id => !state.favoriteIds.has(id)))) renderMap();
   } catch (error) {
+    const list = $('#notification-list');
+    if (request === state.personalRequest && list && modal.open) list.textContent = error.message;
     if ($('#personal') && state.page === 'cho-cua-toi') $('#personal').textContent = error.message;
   }
 }

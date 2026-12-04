@@ -299,8 +299,11 @@ test('thủ thư và quản trị viên xem người đặt và duyệt hoặc t
   }
   assert.equal((await agenda(student)).status, 403);
   assert.equal((await app.edit(student, booking.id, { action: 'deny' })).status, 403);
-  assert.equal((await app.edit(staff, booking.id, { action: 'checkin' })).status, 400);
-  app.at('08:50');
+  for (const cookie of [staff, admin]) {
+    const inbox = (await app.api('/personal', { cookie })).body;
+    assert.ok(inbox.unread >= 2);
+    assert.ok(inbox.notifications.some(item => item.title === 'Có lượt đặt chờ duyệt'));
+  }
   const approved = await app.edit(staff, booking.id, { action: 'checkin' });
   assert.equal(approved.body.status, 'active');
   assert.equal(approved.body.starts, start);
@@ -308,6 +311,12 @@ test('thủ thư và quản trị viên xem người đặt và duyệt hoặc t
   assert.equal((await app.availability(defaults.seat_id, end, time('11:00'))).status, 'free');
   const personal = (await app.api('/bookings?mine=1', { cookie: student })).body;
   assert.equal(personal.find(item => item.id === second.id).denied, 1);
+  const inbox = (await app.api('/personal', { cookie: student })).body;
+  assert.ok(inbox.notifications.some(item => item.title === 'Đã duyệt nhận chỗ'));
+  assert.ok(inbox.notifications.some(item => item.title === 'Đã từ chối nhận chỗ'));
+  assert.ok(inbox.notifications.every(item => item.title !== 'Có lượt đặt chờ duyệt'));
+  await app.api('/personal/read', { method: 'POST', cookie: student, body: {} });
+  assert.equal((await app.api('/personal', { cookie: student })).body.unread, 0);
 });
 
 test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố và xuất CSV', async t => {

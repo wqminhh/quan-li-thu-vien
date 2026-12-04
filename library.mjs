@@ -364,8 +364,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           break;
         case 'checkin':
           requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể duyệt nhận chỗ.', 403);
-          requireValue(status === 'reserved' && now >= starts - 10 * minute && now < ends,
-            'Có thể duyệt nhận chỗ từ 10 phút trước giờ bắt đầu đến khi hết hạn check-in.');
+          requireValue(status === 'reserved' && now < ends, 'Lượt đặt đã được xử lý hoặc đã quá hạn nhận chỗ.');
           run("UPDATE bookings SET status='active' WHERE id=?", id);
           run('INSERT INTO visits VALUES(?,?)', id, now);
           break;

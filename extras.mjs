@@ -15,12 +15,18 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
   }
 
   function bookingNotice(booking, action, bookingId = booking.id, detail = '') {
-    const titles = { online: 'Đặt chỗ thành công', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
+    const titles = { online: 'Đã giữ chỗ · Chờ duyệt', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
       move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
       checkin: 'Đã duyệt nhận chỗ', deny: 'Đã từ chối nhận chỗ' };
     if (!titles[action]) return;
     notify(booking.user_id, action + '-' + bookingId + '-' + (action === 'move' ? booking.seat_id : ''),
       titles[action], booking.seat_id + ' · ' + formatter.format(booking.starts) + (detail ? ' · ' + detail : ''));
+    if (action === 'online' || action === 'accepted') {
+      for (const recipient of all("SELECT id FROM users WHERE enabled=1 AND role IN ('staff','admin')")) {
+        notify(recipient.id, 'dispatch-' + bookingId, 'Có lượt đặt chờ duyệt',
+          booking.seat_id + ' · ' + formatter.format(booking.starts));
+      }
+    }
   }
 
   function waiting() {
@@ -61,12 +67,13 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
   function remind() {
     const now = clock();
     for (const b of all(`SELECT id,user_id,seat_id,starts,ends,status FROM bookings b WHERE user_id IS NOT NULL
-      AND ((status='reserved' AND starts BETWEEN ? AND ? AND NOT EXISTS
+      AND ((status IN ('reserved','active') AND kind='online' AND starts BETWEEN ? AND ? AND NOT EXISTS
         (SELECT 1 FROM waitlist WHERE booking_id=b.id AND state='offered'))
         OR (status='active' AND ends BETWEEN ? AND ?))`, now, now + 15 * minute, now, now + 10 * minute)) {
-      const start = b.status === 'reserved';
+      const start = b.starts >= now;
       notify(b.user_id, (start ? 'starts-' : 'ends-') + b.id + (start ? '' : '-' + b.ends),
-        start ? 'Sắp đến giờ sử dụng' : 'Sắp hết giờ sử dụng', b.seat_id + ' · ' + formatter.format(start ? b.starts : b.ends));
+        start ? 'Sắp đến giờ đặt chỗ' : 'Sắp hết giờ sử dụng', b.seat_id + ' · ' + formatter.format(start ? b.starts : b.ends)
+          + (start ? ' · Báo mã chỗ tại quầy trước giờ đặt 5–10 phút.' : ''));
     }
   }
 
@@ -76,6 +83,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
       favorites: all(`SELECT f.seat_id,s.zone_id,z.floor_id FROM favorites f JOIN seats s ON s.id=f.seat_id
         JOIN zones z ON z.id=s.zone_id WHERE f.user_id=? AND s.published=1 AND z.floor_id=? ORDER BY f.seat_id`, user.id, floorId()),
       notifications: all('SELECT id,title,detail,created,seen FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 60', user.id),
+      unread: get('SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND seen IS NULL', user.id).count,
       waitlist: all(`SELECT w.id,w.starts,w.ends,w.state,w.hold_until,z.name,b.seat_id FROM waitlist w
         JOIN zones z ON z.id=w.zone_id LEFT JOIN bookings b ON b.id=w.booking_id
         WHERE w.user_id=? AND (w.state='offered' OR (w.state='waiting' AND z.floor_id=?)) ORDER BY w.starts`, user.id, floorId())
@@ -191,7 +199,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     if (!gateway || !key) return;
     const now = clock();
     const message = get(`SELECT n.id,n.title,n.detail,n.attempts,u.email FROM notifications n JOIN users u ON u.id=n.user_id
-      WHERE u.enabled=1 AND u.email NOT LIKE '%@thu-vien.example' AND n.emailed IS NULL
+      WHERE u.enabled=1 AND u.email NOT LIKE '%@thu-vien.example' AND n.emailed IS NULL AND n.event_key NOT LIKE 'dispatch-%'
       AND n.attempts < 5 AND n.created>? AND n.next_attempt<=? ORDER BY n.id LIMIT 1`, now - day, now);
     if (!message) return;
     const claimed = run('UPDATE notifications SET attempts=attempts+1,next_attempt=? WHERE id=? AND next_attempt<=? AND emailed IS NULL',

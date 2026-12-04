@@ -1,18 +1,13 @@
 const issueLabels = { seat: 'Ghế hỏng', outlet: 'Ổ cắm hỏng', photo: 'Ảnh sai' };
 
 export function personalPanel(container, data, helpers) {
-  const { esc, period, time, dateLabel, api, toast, refresh } = helpers;
+  const { esc, period, time, api, toast, refresh } = helpers;
   if (!container) return;
   const button = (action, label, id = '') => '<button class="button secondary" type="button" data-personal="' + action
     + '" data-id="' + id + '">' + label + '</button>';
   const favorites = data.favorites.map(item => '<button class="button secondary" type="button" data-favorite="' + esc(item.seat_id)
     + '">' + esc(item.seat_id) + '</button>').join('');
-  container.innerHTML = '<details class="panel supplemental" open><summary>Thông báo'
-    + (data.notifications.some(item => !item.seen) ? ' · ' + data.notifications.filter(item => !item.seen).length + ' mới' : '')
-    + '</summary><div class="records">' + (data.notifications.length ? button('read', 'Đánh dấu đã đọc') : '<p class="muted">Chưa có thông báo.</p>')
-    + data.notifications.slice(0, 15).map(item => '<article class="' + (item.seen ? 'supplement-row' : 'notice') + '"><strong>' + esc(item.title)
-      + '</strong><p>' + esc(item.detail) + '</p><small>' + dateLabel(item.created) + ' · ' + time(item.created) + '</small></article>').join('')
-    + '</div></details><details class="panel supplemental" open><summary>Danh sách chờ</summary><div class="records">'
+  container.innerHTML = '<details class="panel supplemental" open><summary>Danh sách chờ</summary><div class="records">'
     + (data.waitlist.length ? data.waitlist.map(item => '<article class="supplement-row"><strong>' + esc(item.seat_id || item.name)
       + '</strong><p>' + period(item.starts, item.ends) + '</p>'
       + (item.state === 'offered' ? '<p>Xác nhận trước ' + time(item.hold_until) + '.</p>' : '<p>Đang chờ chỗ trống.</p>')
