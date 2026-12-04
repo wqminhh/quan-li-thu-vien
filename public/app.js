@@ -180,17 +180,66 @@ $('#register').onclick = () => signIn(null, 'register');
 $('#account').onclick = () => {
   const user = state.catalog?.viewer;
   if (!user) return signIn();
-  dialog(user.name, '<p class="muted">' + esc(user.email) + '</p>'
-    + (user.student_code ? '<p>Mã tra cứu tại quầy <strong>' + esc(user.student_code) + '</strong></p>' : '')
-    + '<form><p class="error" role="alert"></p>'
-    + '<button class="button secondary" type="submit">Đăng xuất</button></form>');
-  modalForm(async () => {
-    await api('/api/logout', 'POST');
-    modal.close();
-    await loadCatalog();
-    route();
-  });
+  showProfile(user);
 };
+
+function showProfile(user, draftName = user.name) {
+  const roles = { student: 'Sinh viên', staff: 'Thủ thư', admin: 'Quản trị viên' };
+  dialog('Thông tin cá nhân', '<dl class="profile-info"><dt>Email đăng nhập</dt><dd>' + esc(user.email)
+    + '</dd><dt>Vai trò</dt><dd>' + roles[user.role] + '</dd>'
+    + (user.student_code ? '<dt>Mã tra cứu tại quầy</dt><dd>' + esc(user.student_code) + '</dd>' : '') + '</dl>'
+    + '<form class="auth-form" id="profile-form"><label>Họ và tên<input name="name" autocomplete="name" maxlength="80" required></label>'
+    + '<p class="error" role="alert"></p><button class="button" type="submit">Lưu thay đổi</button></form>'
+    + '<div class="profile-actions"><button class="button secondary" id="edit-password" type="button">Đổi mật khẩu</button>'
+    + '<button class="button secondary" id="logout" type="button">Đăng xuất</button></div>');
+  const form = $('#profile-form');
+  form.elements.name.value = draftName;
+  modalForm(async values => {
+    const updated = await api('/api/profile', 'PATCH', { name: values.get('name') });
+    state.catalog.viewer = updated;
+    renderAccount(updated);
+    if (form.isConnected && modal.open) modal.close();
+    toast('Đã lưu họ và tên.');
+  });
+  $('#edit-password').onclick = () => showPasswordChange(user, form.elements.name.value);
+  $('#logout').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await api('/api/logout', 'POST');
+      modal.close();
+      await loadCatalog();
+      route();
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+function showPasswordChange(user, draftName) {
+  const student = user.role === 'student';
+  const attrs = student ? 'inputmode="numeric" pattern="[0-9]{8,256}" title="Nhập từ 8 đến 256 chữ số"' : 'minlength="10"';
+  const hint = student ? 'Dùng từ 8 đến 256 chữ số.' : 'Dùng từ 10 đến 256 ký tự.';
+  dialog('Đổi mật khẩu', '<form class="auth-form"><label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" required></label>'
+    + '<label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" aria-describedby="new-hint" maxlength="256" ' + attrs + ' required></label>'
+    + '<small id="new-hint">' + hint + '</small><label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" maxlength="256" ' + attrs + ' required></label>'
+    + '<p class="error" role="alert"></p><button class="button" type="submit">Lưu mật khẩu</button></form>'
+    + '<button type="button" class="button secondary" id="back-profile">Quay lại thông tin cá nhân</button>');
+  const form = $('.auth-form');
+  $('#back-profile').onclick = () => showProfile(user, draftName);
+  form.elements.currentPassword.focus();
+  form.oninput = () => {
+    const { newPassword, confirmPassword } = form.elements;
+    confirmPassword.setCustomValidity(confirmPassword.value && newPassword.value !== confirmPassword.value ? 'Mật khẩu nhập lại chưa khớp.' : '');
+  };
+  modalForm(async values => {
+    await api('/api/profile/password', 'POST', Object.fromEntries(values));
+    if (form.isConnected && modal.open) showProfile(user, draftName);
+    toast('Đã đổi mật khẩu.');
+  });
+}
 
 function opening(date) {
   const config = state.catalog;
@@ -228,12 +277,18 @@ function populateTime() {
     : '<option value="">Hết khung giờ</option>';
 }
 
+function renderAccount(user) {
+  $('#account').innerHTML = icon('user') + esc(user?.name || 'Đăng nhập');
+  $('#account').setAttribute('aria-label', user ? 'Thông tin cá nhân của ' + user.name : 'Đăng nhập');
+  $('#account').title = user ? 'Thông tin cá nhân' : 'Đăng nhập';
+}
+
 async function loadCatalog() {
   const catalog = await api('/api/catalog');
   state.catalog = catalog;
   $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
   $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
-  $('#account').innerHTML = icon('user') + esc(catalog.viewer?.name || 'Đăng nhập');
+  renderAccount(catalog.viewer);
   $('#register').hidden = Boolean(catalog.viewer) || !catalog.registration?.enabled;
   const today = zoneDate(catalog.now);
   const hours = opening(today);

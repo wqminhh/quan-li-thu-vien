@@ -143,6 +143,11 @@ dialog::backdrop{background:#11273996}
 .modal .error{color:#963b2f;font-size:13px}
 .demo-logins{display:flex;gap:7px;flex-wrap:wrap}
 .modal .auth-form{gap:8px}
+.profile-info{margin:0;padding:12px 14px;background:var(--soft);border-radius:8px;display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:13px}
+.profile-info dt{color:var(--muted)}
+.profile-info dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.profile-actions{display:flex;gap:8px;flex-wrap:wrap}
+.profile-actions .button{flex:1}
 .auth-form input{font-size:16px}
 .auth-form label:not(:first-child){margin-top:6px}
 .auth-form small,.auth-switch,.auth-demo summary{color:var(--muted);font-size:13px}

@@ -33,6 +33,21 @@ const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
   && validTime(dayStart(value)) && zoneDate(dayStart(value)) === value;
 const flag = value => value === true || value === 1 ? 1 : 0;
 const digest = (password, salt) => scryptSync(password, salt, 64).toString('hex');
+function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  return salt + ':' + digest(password, salt);
+}
+
+function matchesPassword(password, stored) {
+  const [salt, expected] = (stored || '0000000000000000:' + '0'.repeat(128)).split(':');
+  const computed = digest(typeof password === 'string' && password.length <= 256 ? password : '', salt);
+  return timingSafeEqual(Buffer.from(computed, 'hex'), Buffer.from(expected, 'hex'));
+}
+
+export function validateStudentPassword(password, confirmation) {
+  requireValue(typeof password === 'string' && /^[0-9]{8,256}$/.test(password), 'Mật khẩu phải gồm từ 8 đến 256 chữ số.');
+  requireValue(password === confirmation, 'Mật khẩu nhập lại chưa khớp.');
+}
 const staff = user => user && user.role !== 'student';
 
 export function openLibrary(path, { demo = false, adminEmail, adminPassword, clock = Date.now } = {}) {
@@ -67,9 +82,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   function insertUser(email, name, code, role, password) {
-    const salt = randomBytes(16).toString('hex');
     return run('INSERT INTO users(email,name,student_code,role,password) VALUES(?,?,?,?,?)',
-      email, name, code, role, salt + ':' + digest(password, salt));
+      email, name, code, role, hashPassword(password));
   }
 
   const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
@@ -143,9 +157,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function login(email, password) {
     const user = get('SELECT * FROM users WHERE email=? AND enabled=1', clean(email, 160).toLowerCase());
-    const [salt, expected] = (user?.password || '0000000000000000:' + '0'.repeat(128)).split(':');
-    const computed = digest(typeof password === 'string' && password.length <= 256 ? password : '', salt);
-    requireValue(timingSafeEqual(Buffer.from(computed, 'hex'), Buffer.from(expected, 'hex')) && user,
+    requireValue(matchesPassword(password, user?.password) && user,
       'Email hoặc mật khẩu không đúng.', 401);
     return startSession(user.id);
   }
@@ -154,6 +166,38 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     if (!token) return null;
     return get(`SELECT u.id,u.name,u.role,u.email,u.student_code FROM sessions s JOIN users u ON u.id=s.user_id
        WHERE s.token=? AND s.expires>? AND u.enabled=1`, token, clock()) || null;
+  }
+
+  function updateProfile(token, body) {
+    return transaction(() => {
+      const user = viewer(token);
+      requireValue(user, 'Đăng nhập để cập nhật thông tin cá nhân.', 401);
+      requireValue(Object.keys(body).every(key => key === 'name'), 'Bạn chỉ có thể sửa họ và tên tại đây.');
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      requireValue(name && name.length <= 80 && !/[\u0000-\u001f\u007f]/.test(name), 'Nhập họ và tên từ 1 đến 80 ký tự.');
+      run('UPDATE users SET name=? WHERE id=?', name, user.id);
+      change();
+      return { ...user, name };
+    });
+  }
+
+  function changePassword(token, body) {
+    return transaction(() => {
+      const user = viewer(token);
+      requireValue(user, 'Đăng nhập để đổi mật khẩu.', 401);
+      const stored = get('SELECT password FROM users WHERE id=?', user.id).password;
+      requireValue(matchesPassword(body.currentPassword, stored), 'Mật khẩu hiện tại chưa đúng.', 403);
+      if (user.role === 'student') validateStudentPassword(body.newPassword, body.confirmPassword);
+      else {
+        requireValue(typeof body.newPassword === 'string' && body.newPassword.length >= 10 && body.newPassword.length <= 256,
+          'Mật khẩu mới phải có từ 10 đến 256 ký tự.');
+        requireValue(body.newPassword === body.confirmPassword, 'Mật khẩu nhập lại chưa khớp.');
+      }
+      run('UPDATE users SET password=? WHERE id=?', hashPassword(body.newPassword), user.id);
+      run('DELETE FROM sessions WHERE user_id=? AND token<>?', user.id, token);
+      change();
+      return { ok: true };
+    });
   }
 
   function sweep(now = clock()) {
@@ -564,7 +608,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     });
   }
 
-  return { db, demo, login, register, viewer, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
+  return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
     findStudent, seatQR, qrCheckIn, extras,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),

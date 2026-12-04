@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { Problem } from './library.mjs';
+import { Problem, validateStudentPassword } from './library.mjs';
 
 export function studentRegistration(library, { mailGateway, mailKey }) {
   const domain = 'st.vju.ac.vn';
@@ -12,8 +12,7 @@ export function studentRegistration(library, { mailGateway, mailKey }) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (email.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Problem(400, 'Nhập địa chỉ email hợp lệ.');
     if (email.split('@')[1] !== domain) throw new Problem(400, 'Dùng email sinh viên có đuôi @' + domain + '.');
-    if (typeof body.password !== 'string' || !/^[0-9]{8,256}$/.test(body.password)) throw new Problem(400, 'Mật khẩu phải gồm từ 8 đến 256 chữ số.');
-    if (body.confirmPassword !== body.password) throw new Problem(400, 'Mật khẩu nhập lại chưa khớp.');
+    validateStudentPassword(body.password, body.confirmPassword);
     if (!verify) return { session: library.register(email, body.password) };
 
     const now = Date.now();

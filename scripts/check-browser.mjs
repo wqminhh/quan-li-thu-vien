@@ -124,13 +124,25 @@ try {
   assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:00 – 10:00/s);
   await mobile.click('.modal-close');
   await mobile.click('#account');
-  await mobile.click('.modal [type=submit]');
+  await mobile.evaluate('document.querySelector("#profile-form [name=name]").value = "Hà An"');
+  await mobile.click('#profile-form [type=submit]');
+  await mobile.until('!document.querySelector("dialog").open && document.querySelector("#account").textContent.includes("Hà An")', 'lưu tên hồ sơ');
+  await mobile.click('#account');
+  await mobile.click('#edit-password');
+  await mobile.evaluate(`(() => {
+    const form = document.querySelector('.auth-form');
+    form.elements.currentPassword.value = '0123456789';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '01234567890';
+  })()`);
+  await mobile.click('.auth-form [type=submit]');
+  await mobile.until('!!document.querySelector("#logout")', 'đổi mật khẩu');
+  await mobile.click('#logout');
   await mobile.until('!document.querySelector("#register").hidden', 'đăng xuất');
   await mobile.click('#account');
   await mobile.evaluate('document.querySelector("[name=email]").value = "ban_doc@st.vju.ac.vn"');
-  await mobile.evaluate('document.querySelector("#auth-password").value = "0123456789"');
+  await mobile.evaluate('document.querySelector("#auth-password").value = "01234567890"');
   await mobile.click('.auth-form [type=submit]');
-  await mobile.until('!document.querySelector("dialog").open && document.querySelector("#account").textContent.includes("ban_doc")', 'đăng nhập lại');
+  await mobile.until('!document.querySelector("dialog").open && document.querySelector("#account").textContent.includes("Hà An")', 'đăng nhập lại');
   await mobile.click('[data-seat="T1-A03"]');
   assert.equal(await mobile.evaluate('document.querySelector("#detail h2").textContent'), 'T1-A03');
   assert.equal(await mobile.evaluate('!!document.querySelector("#detail img")'), false);

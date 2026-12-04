@@ -87,6 +87,31 @@ test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăn
   assert.equal((await app.api('/login', { method: 'POST', body })).body.id, user.body.id);
 });
 
+test('cả ba vai trò sửa tên và mật khẩu của chính mình', async t => {
+  const app = await fixture(t);
+  const rename = (cookie, body) => app.api('/profile', { method: 'PATCH', cookie, body });
+  assert.equal((await rename(undefined, { name: 'Bạn đọc' })).status, 401);
+  for (const key of ['sinhvien', 'thuthu', 'admin']) {
+    const cookie = await app.login(key);
+    const otherSession = await app.login(key);
+    const { viewer } = (await app.api('/catalog', { cookie })).body;
+    assert.equal((await rename(cookie, { name: 'Người khác', id: viewer.id + 1 })).status, 400);
+    assert.equal((await rename(cookie, { name: ' ', role: 'admin' })).status, 400);
+    const name = 'Tên mới ' + key;
+    assert.deepEqual((await rename(cookie, { name })).body, { ...viewer, name });
+    const newPassword = key === 'sinhvien' ? '012345678' : 'MatKhauNhanVien!';
+    const update = currentPassword => app.api('/profile/password', { method: 'POST', cookie,
+      body: { currentPassword, newPassword, confirmPassword: newPassword } });
+    assert.equal((await update('sai')).status, 403);
+    assert.equal((await update(seed)).status, 200);
+    assert.equal((await app.api('/catalog', { cookie: otherSession })).body.viewer, null);
+    assert.equal((await app.api('/catalog', { cookie })).body.viewer.name, name);
+    const login = password => app.api('/login', { method: 'POST', body: { email: viewer.email, password } });
+    assert.equal((await login(seed)).status, 401);
+    assert.equal((await login(newPassword)).body.name, name);
+  }
+});
+
 test('tài khoản trường được cấp sau khi xác nhận mã gửi tới đúng miền', async t => {
   const closed = await fixture(t, { demo: false });
   const body = { email: 'an@st.vju.ac.vn', password: '023456789', confirmPassword: '023456789' };

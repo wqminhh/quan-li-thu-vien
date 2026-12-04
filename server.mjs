@@ -83,6 +83,15 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
     return 'library_session=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + (secure ? '; Secure' : '');
   }
 
+  function limitAttempts(key) {
+    const now = Date.now();
+    const recent = loginAttempts.get(key);
+    const attempt = recent?.until > now ? recent : { until: now + 60_000, count: 0 };
+    if (attempt.count >= 20) throw new Problem(429, 'Thử lại sau một phút.');
+    attempt.count++;
+    loginAttempts.set(key, attempt);
+  }
+
   const server = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'same-origin');
@@ -149,13 +158,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         }
       }
       if (['/api/login', '/api/register'].includes(pathname) && method === 'POST') {
-        const address = pathname + ':' + request.socket.remoteAddress;
-        const now = Date.now();
-        const recent = loginAttempts.get(address);
-        const attempt = recent?.until > now ? recent : { until: now + 60_000, count: 0 };
-        if (attempt.count >= 20) throw new Problem(429, 'Thử lại sau một phút.');
-        attempt.count++;
-        loginAttempts.set(address, attempt);
+        limitAttempts(pathname + ':' + request.socket.remoteAddress);
         const body = await readJson(request);
         const result = pathname === '/api/register' ? await registration.submit(body) : { session: library.login(body.email, body.password) };
         if (result.verification) return json({ verification: true }, 202);
@@ -167,6 +170,18 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         if (token) library.logout(token);
         response.setHeader('Set-Cookie', cookie('', 0));
         return json({ ok: true });
+      }
+      if (pathname === '/api/profile' && method === 'PATCH') {
+        const profile = library.updateProfile(token, await readJson(request));
+        broadcast();
+        return json(profile);
+      }
+      if (pathname === '/api/profile/password' && method === 'POST') {
+        if (!viewer) throw new Problem(401, 'Đăng nhập để đổi mật khẩu.');
+        limitAttempts(pathname + ':' + viewer.id);
+        const result = library.changePassword(token, await readJson(request));
+        broadcast();
+        return json(result);
       }
       const qr = /^\/api\/qr\/([A-Z0-9-]+)$/.exec(pathname);
       if (qr && method === 'POST') {
