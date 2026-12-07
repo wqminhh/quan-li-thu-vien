@@ -121,6 +121,9 @@ CREATE TABLE IF NOT EXISTS room_groups (
 CREATE TABLE IF NOT EXISTS visits (
   booking_id INTEGER PRIMARY KEY REFERENCES bookings(id), entered INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS booking_approvals (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id), approved_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS seat_qr (
   seat_id TEXT PRIMARY KEY REFERENCES seats(id), token TEXT UNIQUE NOT NULL
 );

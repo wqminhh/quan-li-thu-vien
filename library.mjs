@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { addExtras } from './extras.mjs';
 
 const minute = 60_000;
+const earlyArrival = 10 * minute;
 const day = 1_440 * minute;
 const offset = 420 * minute;
 const busy = "status IN ('reserved','active','blocked')";
@@ -129,6 +130,17 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     }
     run("UPDATE seats SET photo=NULL WHERE photo='/library.png'");
     run("UPDATE zones SET photo=NULL WHERE photo='/library.png'");
+    // Older versions created a visit when staff approved. An early approval
+    // outside the arrival window cannot serve as confirmation for an open booking.
+    const legacyApprovals = all(`SELECT b.id,v.entered FROM bookings b JOIN visits v ON v.booking_id=b.id
+      WHERE b.kind='online' AND b.status='active' AND b.ends>? AND v.entered<b.starts-?
+      AND EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='checkin')`,
+    clock(), earlyArrival);
+    for (const { id, entered } of legacyApprovals) {
+      run('INSERT OR IGNORE INTO booking_approvals VALUES(?,?)', id, entered);
+      run('DELETE FROM visits WHERE booking_id=?', id);
+      run("UPDATE bookings SET status='reserved' WHERE id=?", id);
+    }
     if (demo && !get('SELECT id FROM users LIMIT 1')) {
       saveUser('sinhvien@thu-vien.example', 'Nguyễn Minh Anh', 'SV001', 'student', 'ThuVien123!');
       saveUser('sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student', 'ThuVien123!');
@@ -353,6 +365,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       requireValue(before && (staff(actor) || before.user_id === actor.id), 'Không tìm thấy lượt đặt.', 404);
       const { action } = body;
       const { status, kind, starts, ends } = before;
+      const approved = Boolean(get('SELECT 1 FROM booking_approvals WHERE booking_id=?', id));
       const hold = get("SELECT id FROM waitlist WHERE booking_id=? AND state='offered'", id);
       requireValue(!hold || (staff(actor) && action === 'cancel'), 'Xác nhận hoặc hủy chỗ giữ từ danh sách chờ trước.', 409);
       switch (action) {
@@ -362,9 +375,15 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           run("UPDATE bookings SET status='cancelled' WHERE id=?", id);
           if (hold) run("UPDATE waitlist SET state='cancelled' WHERE id=?", hold.id);
           break;
-        case 'checkin':
+        case 'approve':
           requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể duyệt nhận chỗ.', 403);
-          requireValue(status === 'reserved' && now < ends, 'Lượt đặt đã được xử lý hoặc đã quá hạn nhận chỗ.');
+          requireValue(status === 'reserved' && !approved, 'Lượt đặt đã được xử lý hoặc đã quá hạn nhận chỗ.', 409);
+          run('INSERT INTO booking_approvals VALUES(?,?)', id, now);
+          break;
+        case 'checkin':
+          requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể xác nhận sinh viên đã đến.', 403);
+          requireValue(status === 'reserved' && approved, 'Lượt đặt phải được duyệt và còn hiệu lực.', 409);
+          requireValue(now >= starts - earlyArrival && now < ends, 'Có thể xác nhận đã đến từ 10 phút trước giờ đặt đến hạn nhận chỗ.');
           run("UPDATE bookings SET status='active' WHERE id=?", id);
           run('INSERT INTO visits VALUES(?,?)', id, now);
           break;
@@ -417,8 +436,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       }
       const after = get('SELECT * FROM bookings WHERE id=?', id);
       audit(actor, id, action, before, after);
-      if (staff(actor) && ['cancel','move','checkin','deny'].includes(action)) extras.bookingNotice(after, action, id);
-      return after;
+      if (staff(actor) && ['cancel','move','approve','checkin','deny'].includes(action)) extras.bookingNotice(after, action, id);
+      return { ...after, approved: approved || action === 'approve' };
     });
   }
 
@@ -556,16 +575,17 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function history(actor, date, mine) {
     requireValue(actor, 'Đăng nhập để xem lịch.', 401);
-    const denied = "EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied";
+    const decisions = `EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied,
+      EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved`;
     if (mine) {
-      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${denied} FROM bookings b JOIN seats s ON s.id=b.seat_id
+      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${decisions} FROM bookings b JOIN seats s ON s.id=b.seat_id
         JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
         ORDER BY starts DESC LIMIT 150`, actor.id);
     }
     requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
-    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,u.email,g.members,${denied},
+    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,u.email,g.members,${decisions},
       EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered') AS awaiting_claim
       FROM bookings b JOIN seats s ON s.id=b.seat_id
       JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id

@@ -17,7 +17,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
   function bookingNotice(booking, action, bookingId = booking.id, detail = '') {
     const titles = { online: 'Đã giữ chỗ · Chờ duyệt', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
       move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
-      checkin: 'Đã duyệt nhận chỗ', deny: 'Đã từ chối nhận chỗ' };
+      approve: 'Đã duyệt nhận chỗ', checkin: 'Đã xác nhận bạn có mặt', deny: 'Đã từ chối nhận chỗ' };
     if (!titles[action]) return;
     notify(booking.user_id, action + '-' + bookingId + '-' + (action === 'move' ? booking.seat_id : ''),
       titles[action], booking.seat_id + ' · ' + formatter.format(booking.starts) + (detail ? ' · ' + detail : ''));
@@ -180,7 +180,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
             const segment = Math.max(0, Math.min(close, item.ends) - Math.max(open, item.starts));
             if (item.kind === 'block' && item.published && !['cancelled'].includes(item.status)) row.open_minutes -= segment / minute;
             if (item.entered != null && item.published) row.used_minutes += Math.max(0,
-              Math.min(close, item.ends) - Math.max(open, item.entered)) / minute;
+              Math.min(close, item.ends) - Math.max(open, item.starts, item.entered)) / minute;
             if (item.starts < begin || item.starts >= end || item.first_start != null || item.status === 'cancelled' || item.kind === 'block') continue;
             if (item.status === 'expired') row.no_show++;
             row[item.kind]++;

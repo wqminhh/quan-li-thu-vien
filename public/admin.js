@@ -81,7 +81,8 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         + save() + '</form>';
     },
     audit() {
-      const actions = { online: 'Đặt online', walkin: 'Xếp trực tiếp', block: 'Tạm ngưng', checkin: 'Duyệt nhận chỗ',
+      const actions = { online: 'Đặt online', walkin: 'Xếp trực tiếp', block: 'Tạm ngưng',
+        approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến',
         deny: 'Từ chối nhận chỗ', release: 'Trả chỗ',
         extend: 'Gia hạn', move: 'Đổi chỗ', cancel: 'Hủy lượt' };
       return '<div class="records">' + (audit.map(item => {

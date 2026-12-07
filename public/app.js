@@ -21,9 +21,9 @@ const paths = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang sử dụng', blocked: 'Tạm ngưng',
-  closed: 'Ngoài giờ', cancelled: 'Đã hủy', denied: 'Từ chối nhận chỗ', approved: 'Đã duyệt nhận chỗ',
+  closed: 'Ngoài giờ', cancelled: 'Đã hủy', denied: 'Từ chối nhận chỗ', present: 'Đã xác nhận có mặt',
   released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
-const arrivalInstruction = 'Đến quầy và báo mã chỗ cho thủ thư trước giờ đặt 5–10 phút. Chỉ vào ngồi từ giờ đã đặt sau khi được duyệt.';
+const arrivalInstruction = 'Đến quầy trước giờ đặt 5–10 phút và báo mã chỗ để thủ thư xác nhận bạn đã đến. Vào ngồi từ giờ đã đặt sau khi được xác nhận.';
 const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
 const amenities = { outlet: ['bolt', 'Ổ cắm'], window: ['sun', 'Gần cửa sổ'], accessible: ['access', 'Dễ tiếp cận'] };
 const minute = 60_000;
@@ -581,13 +581,13 @@ function blockSeat(seat) {
   });
 }
 
-const actionLabels = { checkin: 'Duyệt nhận chỗ', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
+const actionLabels = { approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
   extend: 'Gia hạn', move: 'Đổi chỗ' };
 
 function record(item, dispatch) {
   const actions = [];
   if (item.status === 'reserved') {
-    if (dispatch && !item.awaiting_claim) actions.push('checkin', 'deny');
+    if (dispatch && !item.awaiting_claim) actions.push(item.approved ? 'checkin' : 'approve', 'deny');
     else if (dispatch || Date.now() < item.starts) actions.push('cancel');
   }
   if (item.status === 'active') actions.push('release');
@@ -598,9 +598,9 @@ function record(item, dispatch) {
   if (item.status === 'blocked' && dispatch) actions.push('cancel');
   const name = dispatch ? item.name || item.guest : null;
   const historic = !state.catalog.floors.some(floor => floor.id === item.floor_id);
-  const status = item.denied ? 'denied' : item.status === 'active' && Date.now() < item.starts ? 'approved' : item.status;
+  const status = item.denied ? 'denied' : item.status === 'active' && Date.now() < item.starts ? 'present' : item.status;
   const statusBadge = item.status === 'reserved' && !item.awaiting_claim
-    ? '<span class="badge reserved">Chờ duyệt tại quầy</span>' : badge(status);
+    ? '<span class="badge reserved">' + (item.approved ? 'Đã duyệt · Chờ đến quầy' : 'Chờ duyệt tại quầy') + '</span>' : badge(status);
   return '<article class="record panel"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
     + '</h3>' + statusBadge + '</div><p class="muted">' + period(item.starts, item.ends)
     + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '')
@@ -710,7 +710,8 @@ function editRecord(item, action) {
   }
   if (action === 'move') fields = '<label>Mã chỗ mới<input name="seat_id" placeholder="VD: T2-A01" required></label>';
   dialog(actionLabels[action], '<p>' + esc(item.seat_id) + ' · ' + period(item.starts, item.ends)
-    + '</p>' + (action === 'checkin' ? '<p>Duyệt sau khi sinh viên báo tại quầy. Giờ sử dụng bắt đầu theo lịch đặt.</p>'
+    + '</p>' + (action === 'approve' ? '<p>Sinh viên sẽ nhận thông báo duyệt và vẫn cần đến quầy để xác nhận có mặt.</p>'
+      : action === 'checkin' ? '<p>Xác nhận khi sinh viên có mặt tại quầy, từ 10 phút trước giờ đặt đến hạn nhận chỗ.</p>'
       : action === 'deny' ? '<p>Chỗ sẽ được giải phóng và sinh viên sẽ nhận thông báo.</p>' : '')
     + '<form>' + fields + '<p class="error" role="alert"></p><button class="button" type="submit">' + actionLabels[action] + '</button></form>');
   modalForm(async data => {

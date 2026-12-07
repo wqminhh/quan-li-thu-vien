@@ -193,6 +193,10 @@ try {
   await staff.until('document.querySelector("#notification-list")?.textContent.includes("Có lượt đặt chờ duyệt")', 'thông báo cho thủ thư');
   await staff.click('.modal-close');
   await mobile.click('#notifications');
+  await staff.click('[data-action="approve"]');
+  await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await staff.until('!!document.querySelector("[data-action=checkin]")', 'xác nhận đã đến là thao tác riêng');
+  await mobile.until('document.querySelector("#notification-list")?.textContent.includes("Đã duyệt nhận chỗ")', 'thông báo duyệt trước');
   await staff.click('[data-action="deny"]');
   await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
   await staff.until('document.querySelector("#records")?.textContent.includes("Từ chối nhận chỗ")', 'hiển thị quyết định');
