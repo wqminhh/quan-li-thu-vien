@@ -1,6 +1,6 @@
 # Thư viện trường
 
-Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Dữ liệu mẫu có một tầng, hai khu, 24 ghế và một phòng học nhóm. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
+Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Sơ đồ một tầng có 33 ghế, quầy thủ thư, cửa ra vào và ba kệ sách. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
 Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
 
@@ -57,7 +57,7 @@ Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.v
 
 ## Cấu hình triển khai
 
-Khi nâng cấp từ bản hai tầng, hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh minh họa demo được gỡ khỏi sơ đồ; ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
+Khi nâng cấp từ sơ đồ mẫu, hệ thống giữ mã và lịch đặt của 24 ghế cũ, bổ sung 9 ghế mã C và ẩn phòng mẫu T1-P01 khỏi sơ đồ. Hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
 
 - Dùng một tiến trình máy chủ chạy liên tục với thư mục `DATA_DIR` trên ổ lưu trữ bền vững. Máy chủ xử lý hết hạn lượt, hàng chờ và thông báo khi trình duyệt đóng. Các trình duyệt nhận thông báo thay đổi qua SSE và tải lại dữ liệu sau khi kết nối lại. Nếu chạy sau reverse proxy, đặt `SECURE_COOKIE=1`, dùng HTTPS và tắt buffering tại `/api/events`.
 - Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Để mở tự đăng ký cho sinh viên VJU, cấu hình `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, rồi khởi động lại. Sinh viên xác nhận mã 6 chữ số gửi về hộp thư trường trước khi được cấp phiên. Mã dùng một lần, hết hạn sau 10 phút hoặc khi khởi động lại máy chủ. Khi chưa cấu hình, dùng tài khoản do quản trị viên cấp. Quyền nhân viên do quản trị viên cấp. Tích hợp SSO sau khi trường cung cấp dịch vụ.

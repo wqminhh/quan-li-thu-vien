@@ -114,20 +114,40 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     }
   }
 
+  function installRoomLayout(fresh) {
+    const floor = floorId();
+    if (get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floor)) return;
+    const groups = [[1, 'A', 'Khu yên tĩnh', 'quiet'], [2, 'B', 'Khu học nhóm', 'group']];
+    const code = (letter, index) => 'T1-' + letter + String(index + 1).padStart(2, '0');
+    if (fresh) {
+      for (const [id, , name, kind] of groups) run('INSERT INTO zones VALUES(?,?,?,?,NULL)', id, floor, name, kind);
+    } else {
+      const old = all(`SELECT s.id,s.zone_id,s.x,s.y FROM seats s
+        JOIN zones z ON z.id=s.zone_id WHERE z.floor_id=?`, floor);
+      const expected = groups.flatMap(([zone, letter]) => Array.from({ length: 12 }, (_, index) =>
+        ({ id: code(letter, index), zone, x: index % 6, y: Math.floor(index / 6) })));
+      expected.push({ id: 'T1-P01', zone: 2, x: 0, y: 2 });
+      // Upgrade the old sample grid only. Custom layouts retain their coordinates.
+      if (old.length !== expected.length || !expected.every(seat => old.some(row =>
+        row.id === seat.id && row.zone_id === seat.zone && row.x === seat.x && row.y === seat.y))) return;
+      run('UPDATE seats SET y=y+8 WHERE zone_id IN (1,2)');
+      run("UPDATE seats SET published=0 WHERE id='T1-P01'");
+    }
+    const rows = [Array.from({ length: 11 }, (_, index) => code('A', index)),
+      Array.from({ length: 11 }, (_, index) => code('B', index)),
+      ['T1-A12', 'T1-B12', ...Array.from({ length: 9 }, (_, index) => code('C', index))]];
+    rows.forEach((row, y) => row.forEach((id, x) => {
+      run(`INSERT INTO seats VALUES(?,?,?,?,0,0,0,NULL,1)
+        ON CONFLICT(id) DO UPDATE SET zone_id=excluded.zone_id,x=excluded.x,y=excluded.y`, id, y === 0 ? 1 : 2, x, y);
+    }));
+    run('INSERT INTO floor_layouts VALUES(?)', floor);
+    change();
+  }
+
   transaction(() => {
     const firstSetup = floorId() === null;
     if (firstSetup) run("INSERT INTO floors VALUES(1,'Tầng 1')");
-    if (demo && firstSetup) {
-      for (const [id, letter, name, kind] of [[1, 'A', 'Khu yên tĩnh', 'quiet'], [2, 'B', 'Khu học nhóm', 'group']]) {
-        run('INSERT INTO zones VALUES(?,1,?,?,NULL)', id, name, kind);
-        for (let index = 0; index < 12; index++) {
-          run('INSERT INTO seats VALUES(?,?,?,?,?,?,?,NULL,1)', 'T1-' + letter + String(index + 1).padStart(2, '0'),
-            id, index % 6, Math.floor(index / 6), flag(index % 4 !== 2), flag(index < 6), flag(index % 6 === 0));
-        }
-      }
-      run("INSERT INTO seats VALUES('T1-P01',2,0,2,1,0,1,NULL,1)");
-      run("INSERT INTO rooms VALUES('T1-P01',6,1,0)");
-    }
+    installRoomLayout(firstSetup);
     run("UPDATE seats SET photo=NULL WHERE photo='/library.png'");
     run("UPDATE zones SET photo=NULL WHERE photo='/library.png'");
     // Older versions created a visit when staff approved. An early approval
@@ -498,13 +518,19 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           const capacity = body.capacity ?? 0;
           requireValue(capacity === 0 || (integer(capacity, 2, 50) && zone.kind === 'group'),
             'Phòng nhóm cần thuộc khu học nhóm và có sức chứa từ 2 đến 50 người.');
+          if (!capacity && flag(body.published) && get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floorId())) {
+            requireValue(!get(`SELECT 1 FROM seats s JOIN zones z ON z.id=s.zone_id
+              LEFT JOIN rooms r ON r.seat_id=s.id WHERE z.floor_id=? AND s.id<>? AND s.published=1
+              AND s.x=? AND s.y=? AND r.seat_id IS NULL`, floorId(), code, body.x, body.y),
+            'Vị trí trên sơ đồ đã có ghế khác.', 409);
+          }
           const previousRoom = get('SELECT capacity FROM rooms WHERE seat_id=?', code);
           if ((Boolean(previousRoom) !== Boolean(capacity) || (previousRoom && capacity < previousRoom.capacity)) && existing) {
             requireValue(!get(`SELECT id FROM bookings WHERE seat_id=? AND ends>? AND ${busy} LIMIT 1`, code, clock()),
               'Xử lý các lượt hiện có trước khi đổi loại chỗ hoặc giảm sức chứa.');
           }
           if (flag(body.published)) {
-            requireValue(existing?.photo?.startsWith('/media/') || (demo && existing?.published),
+            requireValue(existing?.photo?.startsWith('/media/') || existing?.published,
               'Tải ảnh thật của chỗ ngồi trước khi đưa vào phục vụ.');
           }
           if (!flag(body.published) && existing?.published) {
@@ -565,6 +591,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   function catalog() {
     return {
       floors: all('SELECT * FROM floors WHERE id=?', floorId()),
+      roomLayout: Boolean(get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floorId())),
       zones: all('SELECT * FROM zones WHERE floor_id=? ORDER BY id', floorId()),
       rules: settings(),
       hours: all('SELECT * FROM hours ORDER BY day'),

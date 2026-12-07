@@ -89,10 +89,18 @@ try {
   assert.equal(await mobile.evaluate('document.documentElement.scrollWidth'), 390);
   assert.equal(await staff.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), true);
   assert.equal(await mobile.evaluate('document.querySelector("#floor-label").textContent.trim()'), 'Tầng 1');
-  assert.equal(await mobile.evaluate('document.querySelectorAll(".plan-zone").length'), 2);
-  assert.equal(await staff.evaluate('document.querySelectorAll(".floor-grid [data-seat]").length'), 24);
+  assert.equal(await staff.evaluate('document.querySelectorAll(".room-seats [data-seat]").length'), 33);
+  assert.equal(await staff.evaluate('document.querySelectorAll(".room-fixtures span").length'), 3);
+  assert.equal(await staff.evaluate('document.querySelector(".room-desk").textContent'), 'Quầy thủ thư');
+  assert.equal(await staff.evaluate('document.querySelector(".room-scroll").scrollWidth === document.querySelector(".room-scroll").clientWidth'), true);
+  assert.match(await mobile.evaluate('document.querySelector(".room-door").textContent'), /Cửa ra vào/);
   assert.equal(await mobile.evaluate('document.querySelectorAll("img").length'), 0);
-  assert.equal(await mobile.evaluate('document.querySelector(".plan-scroll").scrollWidth === document.querySelector(".plan-scroll").clientWidth'), true);
+  assert.equal(await mobile.evaluate('document.querySelector(".room-scroll").scrollWidth > document.querySelector(".room-scroll").clientWidth'), true);
+  await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft = 230');
+  await mobile.click('[data-seat="T1-A11"]');
+  assert.equal(await mobile.evaluate('document.querySelector("#detail h2").textContent'), 'T1-A11');
+  assert.ok(await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft > 0'));
+  await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft = 0');
   assert.equal(await mobile.evaluate('document.querySelector(".hero-credit,.hero-image")'), null);
   await wait(500);
   await staff.screenshot('one-floor-desktop.png');
@@ -223,7 +231,7 @@ try {
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
   console.log(mode);
-  console.log('Sơ đồ một tầng, hai khu, 24 ghế theo hàng và giao diện không có ảnh minh họa đều đạt.');
+  console.log('Sơ đồ phòng có 33 ghế, quầy thủ thư, cửa và ba kệ. Cuộn sơ đồ và chọn ghế trên điện thoại đều đạt.');
   console.log('Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.');
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
 } finally {

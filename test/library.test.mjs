@@ -360,6 +360,8 @@ test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố 
   const app = await fixture(t);
   const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
   const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
+  app.library.db.prepare('INSERT INTO seats VALUES(?,2,11,3,0,0,0,NULL,1)').run(room.seat_id);
+  app.library.db.prepare('INSERT INTO rooms VALUES(?,6,1,0)').run(room.seat_id);
   assert.equal((await app.availability(room.seat_id)).capacity, 6);
   assert.equal((await app.book(one, { ...room, members: 7 })).status, 400);
   const reserved = await app.book(one, room);
@@ -419,7 +421,10 @@ test('dữ liệu mới chỉ có một tầng và dữ liệu cũ giữ lịch 
   const fresh = await fixture(t);
   assert.equal(fresh.library.catalog().floors.length, 1);
   const freshSeats = fresh.library.available({ starts: start, ends: end }).seats;
-  assert.equal(freshSeats.length, 25);
+  assert.equal(fresh.library.catalog().roomLayout, true);
+  assert.equal(freshSeats.length, 33);
+  assert.deepEqual([0, 1, 2].map(y => freshSeats.filter(seat => seat.y === y).length), [11, 11, 11]);
+  assert.equal(freshSeats.some(seat => seat.id === 'T1-P01'), false);
   assert.ok(freshSeats.every(seat => seat.floor_id === 1 && seat.photo === null));
   assert.equal((await fetch(fresh.host + '/library.png')).status, 404);
 

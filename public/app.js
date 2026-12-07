@@ -387,6 +387,7 @@ function renderMap(error) {
   const periodCaption = state.last ? (state.walking ? 'Từ hiện tại · ' : 'Khung giờ đã chọn · ') + period(state.last.starts, state.last.ends) : 'Chọn ngày có khung giờ mở cửa';
   $('#map-period').textContent = periodCaption;
   const holder = $('#map-content');
+  const horizontalOffset = holder.querySelector('.room-scroll')?.scrollLeft;
   const focused = holder.contains(document.activeElement) ? document.activeElement.dataset.seat : null;
   holder.setAttribute('aria-busy', String(state.loading));
   const button = (seat, placement = '') => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
@@ -396,6 +397,21 @@ function renderMap(error) {
     holder.innerHTML = '<div class="plan empty">' + esc(error || (state.last ? 'Không có chỗ phù hợp với bộ lọc.' : 'Không có khung giờ để xem chỗ.')) + '</div>';
   } else if (state.view === 'list') {
     holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat)).join('') + '</div>';
+  } else if (state.catalog.roomLayout) {
+    const chairs = seats.filter(seat => !seat.capacity);
+    const rooms = seats.filter(seat => seat.capacity);
+    const columns = Math.max(11, ...state.seats.filter(seat => !seat.capacity).map(seat => seat.x + 1));
+    const row = y => y ? y + 2 : 1;
+    holder.innerHTML = '<div class="plan room-plan"><p class="room-scroll-hint">Vuốt ngang để xem hết dãy ghế</p>'
+      + '<div class="room-scroll" role="region" aria-label="Sơ đồ phòng thư viện" tabindex="0">'
+      + '<div class="library-room" style="--columns:' + columns + '"><div class="room-wall">Tường phía trên</div>'
+      + '<div class="floor-grid room-seats">'
+      + chairs.map(seat => button(seat, ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + row(seat.y) + '"')).join('')
+      + '</div><div class="room-fixtures"><span>Kệ sách</span><span>Kệ sách</span><span>Kệ sách</span></div>'
+      + '<div class="room-desk">Quầy thủ thư</div><div class="room-door">' + icon('door') + ' Cửa ra vào</div>'
+      + '</div></div>'
+      + (rooms.length ? '<div class="plan-rooms">' + rooms.map(seat => button(seat)).join('') + '</div>' : '') + '</div>';
+    if (horizontalOffset !== undefined) holder.querySelector('.room-scroll').scrollLeft = horizontalOffset;
   } else {
     holder.innerHTML = '<div class="plan"><div class="plan-caption">Đầu dãy ghế</div>'
       + zones.map(zone => {

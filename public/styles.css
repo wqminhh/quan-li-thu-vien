@@ -92,6 +92,19 @@ input[type="checkbox"]{accent-color:var(--blue)}
 .blocked,.closed,.completed,.cancelled,.released,.expired{--state-bg:var(--blocked);--state-ink:#4a5664;--state-border:#d0d7dd}
 .plan-entry{display:flex;justify-content:center;gap:6px;align-items:center;margin-top:12px;font-size:12px;color:#dbe8ee}
 .plan-entry svg{width:14px;height:14px}
+.room-plan{padding:12px}
+.room-scroll{overflow-x:auto;scrollbar-color:#7f9aae #203a4d;padding-bottom:6px}
+.library-room{position:relative;min-width:calc(113px + var(--columns) * 49px);width:100%;border:1px solid #7b95a7;border-radius:5px;padding:8px 12px 0 104px}
+.room-wall{color:#d8e4ec;text-align:center;font-size:12px;padding-bottom:6px}
+.room-seats.floor-grid{width:100%;gap:5px;grid-template-columns:repeat(var(--columns),minmax(44px,1fr));grid-template-rows:minmax(44px,auto) 26px repeat(2,minmax(44px,auto))}
+.room-seats .seat{padding-inline:2px}
+.room-fixtures{display:flex;justify-content:space-around;align-items:end;min-height:90px;padding:8px 0 0}
+.room-fixtures span{display:grid;place-items:center;width:32px;height:66px;border:1px solid #9c8f69;border-radius:4px 4px 0 0;background:#444939;color:#fff1c8;writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px}
+.room-desk{position:absolute;left:0;bottom:0;width:76px;padding:12px 8px;text-align:center;border:1px solid #75aaad;border-radius:0 7px 0 4px;background:#244951;color:#d5f2ed;font-size:12px;font-weight:650}
+.room-door{position:absolute;left:80px;bottom:-1px;display:flex;align-items:center;gap:4px;padding:2px 5px;background:#172c3d;color:#dbe8ee;font-size:11px}
+.room-door svg{width:14px;height:14px}
+.room-scroll-hint{display:none;color:#dbe8ee;font-size:12px;margin-bottom:7px}
+@media(max-width:1370px){.room-scroll-hint{display:block}}
 .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend i{background:var(--state-bg);border:1px solid var(--state-border);border-radius:3px;width:11px;height:11px}
