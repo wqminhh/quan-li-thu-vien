@@ -97,13 +97,15 @@ try {
   assert.equal(await staff.evaluate('document.querySelector(".room-desk").textContent'), 'Quầy thủ thư');
   assert.equal(await staff.evaluate('document.querySelector(".room-scroll").scrollWidth === document.querySelector(".room-scroll").clientWidth'), true);
   assert.match(await mobile.evaluate('document.querySelector(".room-door").textContent'), /Cửa ra vào/);
-  assert.equal(await mobile.evaluate('document.querySelectorAll("img").length'), 0);
+  await mobile.until('document.querySelector(".brand-logo").naturalWidth > 0', 'logo VJU');
+  assert.equal(await mobile.evaluate('document.querySelectorAll("img:not(.brand-logo)").length'), 0);
+  assert.equal(await mobile.evaluate('document.querySelector("link[rel=icon]").getAttribute("href")'), '/vju-icon.png');
   assert.equal(await mobile.evaluate('document.querySelector(".room-scroll").scrollWidth > document.querySelector(".room-scroll").clientWidth'), true);
   await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft = 230');
   await mobile.click('[data-seat="T1-A11"]');
   assert.equal(await mobile.evaluate('document.querySelector("#detail h2").textContent'), 'T1-A11');
   assert.ok(await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft > 0'));
-  await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft = 0');
+  await mobile.evaluate('document.querySelector(".room-scroll").scrollLeft = 0; window.scrollTo(0, 0)');
   assert.equal(await mobile.evaluate('document.querySelector(".hero-credit,.hero-image")'), null);
   await wait(500);
   await staff.screenshot('one-floor-desktop.png');

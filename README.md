@@ -1,5 +1,7 @@
 # Thư viện trường
 
+Logo và biểu tượng VJU trong giao diện lấy từ [trang chính thức của Trường Đại học Việt Nhật](https://vju.ac.vn/).
+
 Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Phòng 501 có 33 ghế, gồm A01–A11 sát cửa sổ và B01–B22 ở giữa phòng. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
 Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
