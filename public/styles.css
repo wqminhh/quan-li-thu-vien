@@ -7,7 +7,7 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #5694cd;outline-offset:2px}
-button, a, .amenity-filters label{transition:background-color .15s, color .15s, transform .15s}
+button, a{transition:background-color .15s, color .15s, transform .15s}
 button:active:not(:disabled){transform:translateY(1px)}
 h1,h2,h3,p{margin:0}
 svg{display:block;width:19px;height:19px;flex:none}
@@ -62,10 +62,6 @@ input[type="checkbox"]{accent-color:var(--blue)}
 .floor-label svg{width:16px;height:16px}
 .zone-select{min-width:155px}
 .zone-select select{min-height:38px}
-.amenity-filters{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px}
-.amenity-filters label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:20px;padding:5px 9px;cursor:pointer;min-height:34px}
-.amenity-filters label:has(:checked){background:var(--soft);border-color:#94abc0}
-.amenity-filters label svg{width:13px;height:13px}
 .plan{--seat-width:clamp(47px,5.1vw,66px);--aisle:15px;border-radius:12px;background:#172c3d;color:#e5eef3;padding:18px 12px 13px}
 .plan-caption{text-align:center;color:#d1dee7;font-size:12px;font-weight:650;margin:0 auto 16px}
 .plan-caption::before{content:"";display:block;width:min(170px,52%);height:3px;border-radius:4px;background:#9db9c9;margin:0 auto 7px}
@@ -211,7 +207,7 @@ th,td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
   .hero p{font-size:13px}
   .filter-panel{margin:12px 0;padding:11px;gap:9px}.filter-heading p{font-size:11px}.fields{gap:6px}.fields label{font-size:10px}.fields input,.fields select{padding:5px;font-size:12px;min-height:44px}
   .booking-layout,.admin-grid{grid-template-columns:minmax(0,1fr);gap:10px}.map-panel{padding:11px}.map-title h2{font-size:19px}.map-title p{font-size:11px}.map-controls{margin:10px 0 7px}
-  .zone-select{min-width:0;max-width:58%}.zone-select select{padding:5px;min-height:44px;font-size:12px}.view-toggle button,.amenity-filters label{min-height:44px}
+  .zone-select{min-width:0;max-width:58%}.zone-select select{padding:5px;min-height:44px;font-size:12px}.view-toggle button{min-height:44px}
   .plan{--seat-width:44px;--aisle:6px;padding:12px 3px 9px}.floor-grid{gap:3px}.seat{padding:4px 2px;font-size:11px}.seat small{font-size:9px}.legend{gap:7px}.detail-photo{height:170px}.button{min-height:44px}
   .page-heading{align-items:flex-start;flex-direction:column}.walkin{padding:12px}
 }

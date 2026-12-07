@@ -37,8 +37,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         + select('zone_id', 'Khu vực', choices(zones, seat?.zone_id))
         + '<div class="fields">' + input('x', 'Cột (0–11)', 'number', seat?.x ?? 0, 'min="0" max="11" required')
         + input('y', 'Hàng (0–11)', 'number', seat?.y ?? 0, 'min="0" max="11" required') + '</div>'
-        + '<div class="check-fields">' + check('outlet', 'Ổ cắm', seat?.outlet) + check('window', 'Gần cửa sổ', seat?.window)
-        + check('accessible', 'Dễ tiếp cận', seat?.accessible) + check('published', 'Đưa vào phục vụ', seat?.published) + '</div>'
+        + '<div class="check-fields">' + check('published', 'Đưa vào phục vụ', seat?.published) + '</div>'
         + input('capacity', 'Sức chứa phòng nhóm (0 nếu là ghế)', 'number', seat?.capacity ?? 0, 'min="0" max="50" required')
         + '<div class="check-fields">' + check('board', 'Bảng viết', seat?.board) + check('screen', 'Màn hình', seat?.screen) + '</div>'
         + (!existing ? '<p class="muted">Lưu chỗ, sau đó tải ảnh thật trước khi đưa vào phục vụ.</p>' : '')

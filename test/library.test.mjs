@@ -263,7 +263,7 @@ test('danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quy�
   const app = await fixture(t);
   const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
   const personal = (cookie, action, body) => app.api('/personal/' + action, { method: 'POST', cookie, body });
-  for (let index = 2; index <= 12; index++) {
+  for (let index = 2; index <= 11; index++) {
     const seat_id = 'T1-A' + String(index).padStart(2, '0');
     assert.equal((await app.book(staff, { ...defaults, kind: 'block', seat_id })).status, 201);
   }
@@ -390,9 +390,9 @@ test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố 
   const query = 'from=2026-12-07&to=2026-12-07';
   assert.equal((await app.api('/report?' + query, { cookie: one })).status, 403);
   const report = (await app.api('/report?' + query, { cookie: staff })).body;
-  const group = report.find(item => item.floor === 'Tầng 1' && item.zone === 'Khu học nhóm' && item.hour === 9);
+  const group = report.find(item => item.floor === 'Tầng 1' && item.zone === 'Dãy B · Trong phòng' && item.hour === 9);
   assert.equal(group.used_minutes, 30);
-  assert.equal(report.find(item => item.zone === 'Khu học nhóm' && item.hour === 8).used_minutes, 0);
+  assert.equal(report.find(item => item.zone === 'Dãy B · Trong phòng' && item.hour === 8).used_minutes, 0);
   const csv = await fetch(app.host + '/api/report?' + query + '&format=csv', { headers: { cookie: staff } });
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.match(await csv.text(), /Tỷ lệ/);
@@ -424,6 +424,8 @@ test('dữ liệu mới chỉ có một tầng và dữ liệu cũ giữ lịch 
   assert.equal(fresh.library.catalog().roomLayout, true);
   assert.equal(freshSeats.length, 33);
   assert.deepEqual([0, 1, 2].map(y => freshSeats.filter(seat => seat.y === y).length), [11, 11, 11]);
+  assert.deepEqual(freshSeats.filter(seat => seat.y === 2).map(seat => seat.id),
+    Array.from({ length: 11 }, (_, index) => 'T1-B' + (index + 12)));
   assert.equal(freshSeats.some(seat => seat.id === 'T1-P01'), false);
   assert.ok(freshSeats.every(seat => seat.floor_id === 1 && seat.photo === null));
   assert.equal((await fetch(fresh.host + '/library.png')).status, 404);

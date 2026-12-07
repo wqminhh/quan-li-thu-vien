@@ -88,7 +88,10 @@ try {
   const staff = await tab(1440, 900, false);
   assert.equal(await mobile.evaluate('document.documentElement.scrollWidth'), 390);
   assert.equal(await staff.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'), true);
-  assert.equal(await mobile.evaluate('document.querySelector("#floor-label").textContent.trim()'), 'Tầng 1');
+  assert.equal(await mobile.evaluate('document.querySelector("#floor-label").textContent.trim()'), 'Phòng 501');
+  assert.equal(await mobile.evaluate('document.querySelector(".room-wall").textContent'), 'Cửa sổ · Dãy A');
+  assert.equal(await mobile.evaluate('document.querySelector(".amenity-filters") === null'), true);
+  assert.equal(await staff.evaluate('document.querySelector("[data-seat=T1-B22] span").textContent'), 'B22');
   assert.equal(await staff.evaluate('document.querySelectorAll(".room-seats [data-seat]").length'), 33);
   assert.equal(await staff.evaluate('document.querySelectorAll(".room-fixtures span").length'), 3);
   assert.equal(await staff.evaluate('document.querySelector(".room-desk").textContent'), 'Quầy thủ thư');

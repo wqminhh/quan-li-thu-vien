@@ -13,9 +13,6 @@ const paths = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-.7 2.6-1.6.9L5 6l-2 3.5 2 1.9v1.2l-2 1.9L5 18l2.7-.5 1.6.9.7 2.6h4l.7-2.6 1.6-.9 2.7.5 2-3.5-2-1.9v-1.2l2-1.9L19 6l-2.7.5-1.6-.9L14 3z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/>',
-  bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
-  access: '<circle cx="12" cy="4" r="1.5"/><path d="m4 8 8 1 8-1m-8 1v5m0 0-4 7m4-7 4 7"/>',
   door: '<path d="M6 21h12M8 21V3h8v18m-3-9h1"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
@@ -25,7 +22,6 @@ const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang s
   released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
 const arrivalInstruction = 'Đến quầy trước giờ đặt 5–10 phút và báo mã chỗ để thủ thư xác nhận bạn đã đến. Vào ngồi từ giờ đã đặt sau khi được xác nhận.';
 const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
-const amenities = { outlet: ['bolt', 'Ổ cắm'], window: ['sun', 'Gần cửa sổ'], accessible: ['access', 'Dễ tiếp cận'] };
 const minute = 60_000;
 const day = 1_440 * minute;
 const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -327,7 +323,7 @@ function populateAreas() {
     state.zone = 0;
     state.seat = null;
   }
-  $('#floor-label').innerHTML = icon('map') + esc(floors[0]?.name || 'Thư viện');
+  $('#floor-label').innerHTML = icon('map') + esc(locationLabel(floors[0]));
   $('#zone').innerHTML = '<option value="0">Tất cả khu vực</option>' + zones.map(zone => '<option value="' + zone.id + '"'
     + selectedIf(zone.id === state.zone) + '>' + esc(zone.name) + '</option>').join('');
 }
@@ -375,10 +371,13 @@ async function refreshAvailability() {
   }
 }
 
+function locationLabel(floor) {
+  return state.catalog.roomLayout ? 'Phòng 501' : floor?.name || 'Thư viện';
+}
+
 function renderMap(error) {
-  const filters = [...document.querySelectorAll('.amenity-filters :checked')].map(input => input.value);
   const zones = state.catalog.zones.filter(zone => !state.zone || zone.id === state.zone);
-  const seats = state.seats.filter(seat => (!state.zone || seat.zone_id === state.zone) && filters.every(name => seat[name]));
+  const seats = state.seats.filter(seat => !state.zone || seat.zone_id === state.zone);
   let selected = seats.find(seat => seat.id === state.seat);
   if (!selected) {
     selected = seats.find(seat => seat.status === 'free') || seats[0];
@@ -404,7 +403,7 @@ function renderMap(error) {
     const row = y => y ? y + 2 : 1;
     holder.innerHTML = '<div class="plan room-plan"><p class="room-scroll-hint">Vuốt ngang để xem hết dãy ghế</p>'
       + '<div class="room-scroll" role="region" aria-label="Sơ đồ phòng thư viện" tabindex="0">'
-      + '<div class="library-room" style="--columns:' + columns + '"><div class="room-wall">Tường phía trên</div>'
+      + '<div class="library-room" style="--columns:' + columns + '"><div class="room-wall">Cửa sổ · Dãy A</div>'
       + '<div class="floor-grid room-seats">'
       + chairs.map(seat => button(seat, ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + row(seat.y) + '"')).join('')
       + '</div><div class="room-fixtures"><span>Kệ sách</span><span>Kệ sách</span><span>Kệ sách</span></div>'
@@ -460,17 +459,15 @@ function renderDetail(seat) {
     detail.innerHTML = '<div class="detail-body"><h2>Chi tiết chỗ ngồi</h2><p>Chọn một chỗ để xem thông tin.</p></div>';
     return;
   }
-  const chips = Object.entries(amenities).filter(([key]) => seat[key])
-    .map(([, [symbol, name]]) => '<span class="chip">' + icon(symbol) + name + '</span>').join('');
+  const roomDetails = seat.capacity ? '<div class="chips"><span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>'
+    + (seat.board ? '<span class="chip">Bảng viết</span>' : '') + (seat.screen ? '<span class="chip">Màn hình</span>' : '') + '</div>' : '';
   const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '"'
     + (state.loading ? ' disabled' : '') + '>' + time(stamp) + '</button>').join('');
   const duration = (state.last.ends - state.last.starts) / minute;
   const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
   detail.innerHTML = picture(seat.photo, 'Ảnh chỗ ' + seat.id)
     + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
-    + '<p>' + esc(floor?.name) + ' · ' + esc(zone?.name) + '</p><div class="chips">' + chips
-    + (seat.capacity ? '<span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>' : '')
-    + (seat.board ? '<span class="chip">Bảng viết</span>' : '') + (seat.screen ? '<span class="chip">Màn hình</span>' : '') + '</div>' + latest
+    + '<p>' + esc(locationLabel(floor)) + ' · ' + esc(zone?.name) + '</p>' + roomDetails + latest
     + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống đủ ' + duration + ' phút</summary><div>'
       + (slots || '<p>Không còn giờ trống cho thời lượng này.</p>') + '</div></details>' : '')
     + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
@@ -507,10 +504,7 @@ function renderDetail(seat) {
   if (issue) issue.onclick = () => state.catalog.viewer ? reportIssue(seat) : signIn(() => reportIssue(seat));
   if (seat.status !== 'free' && !state.walking) {
     const similar = state.seats.filter(candidate => candidate.zone_id === seat.zone_id && candidate.status === 'free'
-      && Boolean(candidate.capacity) === Boolean(seat.capacity)).sort((a, b) => {
-        const match = item => Object.keys(amenities).filter(key => item[key] && seat[key]).length;
-        return match(b) - match(a);
-      }).slice(0, 3);
+      && Boolean(candidate.capacity) === Boolean(seat.capacity)).slice(0, 3);
     if (similar.length) {
       detail.querySelector('.detail-body').insertAdjacentHTML('beforeend', '<div class="slot-preview"><p>Chỗ tương tự còn trống</p><div>'
         + similar.map(item => '<button type="button" class="button secondary" data-similar="' + esc(item.id) + '">' + esc(item.id) + '</button>').join('')
@@ -545,7 +539,7 @@ function confirmBooking(seat) {
   const floor = state.catalog.floors.find(item => item.id === seat.floor_id);
   const confirmation = walking ? 'Xác nhận xếp chỗ' : 'Xác nhận đặt chỗ';
   const target = $('#walk-code').value.trim();
-  dialog(confirmation, '<div class="notice"><strong>' + esc(seat.id) + ' · ' + esc(floor?.name)
+  dialog(confirmation, '<div class="notice"><strong>' + esc(seat.id) + ' · ' + esc(locationLabel(floor))
     + '</strong><p>' + period(state.last.starts, state.last.ends) + '</p>'
     + (walking ? '<p>' + esc(target || $('#walk-guest').value.trim() || 'Khách thư viện') + '</p>' : '') + '</div>'
     + '<form>' + (seat.capacity ? '<label>Số người (tối đa ' + seat.capacity + ')<input name="members" type="number" min="1" max="'
@@ -571,7 +565,7 @@ function confirmBooking(seat) {
 
 function reportIssue(seat) {
   dialog('Báo sự cố · ' + seat.id, '<form><label>Loại sự cố<select name="category"><option value="seat">Ghế hỏng</option>'
-    + '<option value="outlet">Ổ cắm hỏng</option><option value="photo">Ảnh sai</option></select></label>'
+    + '<option value="photo">Ảnh sai</option></select></label>'
     + '<label>Mô tả<input name="detail" maxlength="500" required></label><p class="error" role="alert"></p>'
     + '<button class="button" type="submit">Gửi báo cáo</button></form>');
   modalForm(async values => {
@@ -850,7 +844,6 @@ $('#student-lookup').onclick = async () => {
   }
 };
 $('#zone').onchange = () => { state.zone = Number($('#zone').value); state.seat = null; renderMap(); };
-$('.amenity-filters').onchange = () => renderMap();
 $('#map-content').onclick = event => {
   const button = event.target.closest('[data-seat]');
   if (!button) return;

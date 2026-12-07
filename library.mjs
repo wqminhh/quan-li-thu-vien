@@ -144,10 +144,32 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     change();
   }
 
+  function numberRoomSeats() {
+    if (!get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floorId()) || !get("SELECT 1 FROM seats WHERE id='T1-A12'")) return;
+    const moves = [['T1-B12', 'T1-B13'], ['T1-A12', 'T1-B12'],
+      ...Array.from({ length: 9 }, (_, index) => ['T1-C0' + (index + 1), 'T1-B' + (index + 14)])];
+    const oldCodes = new Set(moves.map(([from]) => from));
+    if (moves.some(([from, to]) => !get('SELECT 1 FROM seats WHERE id=?', from)
+      || (!oldCodes.has(to) && get('SELECT 1 FROM seats WHERE id=?', to)))) return;
+    db.exec('PRAGMA defer_foreign_keys=ON');
+    for (const [from, to] of moves) {
+      run('UPDATE seats SET id=? WHERE id=?', to, from);
+      for (const table of ['bookings', 'favorites', 'issues', 'rooms', 'seat_qr']) {
+        run(`UPDATE ${table} SET seat_id=? WHERE seat_id=?`, to, from);
+      }
+      run('UPDATE notifications SET detail=? || substr(detail, ?) WHERE detail LIKE ?',
+        to, from.length + 1, from + ' · %');
+    }
+    run("UPDATE zones SET name='Dãy A · Sát cửa sổ' WHERE id=1");
+    run("UPDATE zones SET name='Dãy B · Trong phòng' WHERE id=2");
+    change();
+  }
+
   transaction(() => {
     const firstSetup = floorId() === null;
     if (firstSetup) run("INSERT INTO floors VALUES(1,'Tầng 1')");
     installRoomLayout(firstSetup);
+    numberRoomSeats();
     run("UPDATE seats SET photo=NULL WHERE photo='/library.png'");
     run("UPDATE zones SET photo=NULL WHERE photo='/library.png'");
     // Older versions created a visit when staff approved. An early approval
@@ -538,8 +560,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
               'Chỗ còn lượt sử dụng hoặc khung tạm ngưng. Xử lý các lượt này trước khi ẩn chỗ.');
           }
           run(`INSERT INTO seats VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET zone_id=excluded.zone_id,
-            x=excluded.x,y=excluded.y,outlet=excluded.outlet,window=excluded.window,accessible=excluded.accessible,published=excluded.published`,
-          code, body.zone_id, body.x, body.y, flag(body.outlet), flag(body.window), flag(body.accessible), existing?.photo || null, flag(body.published));
+            x=excluded.x,y=excluded.y,published=excluded.published`,
+          code, body.zone_id, body.x, body.y, 0, 0, 0, existing?.photo || null, flag(body.published));
           if (capacity) run(`INSERT INTO rooms VALUES(?,?,?,?) ON CONFLICT(seat_id) DO UPDATE SET
             capacity=excluded.capacity,board=excluded.board,screen=excluded.screen`, code, capacity, flag(body.board), flag(body.screen));
           else run('DELETE FROM rooms WHERE seat_id=?', code);

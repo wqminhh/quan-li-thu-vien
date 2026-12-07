@@ -1,6 +1,6 @@
 # Thư viện trường
 
-Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Sơ đồ một tầng có 33 ghế, quầy thủ thư, cửa ra vào và ba kệ sách. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
+Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Phòng 501 có 33 ghế, gồm A01–A11 sát cửa sổ và B01–B22 ở giữa phòng. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
 Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
 
@@ -44,7 +44,7 @@ Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.v
 
 ## Sử dụng
 
-- **Sinh viên** chọn ngày, giờ, thời lượng và khu vực, rồi chọn ghế trong sơ đồ theo dãy hoặc chế độ danh sách. Chi tiết hiển thị tiện ích, giờ trống và ảnh thật nếu đã được tải. Sau khi xác nhận, vào **Chỗ của tôi** để hủy, gia hạn, trả chỗ sớm, đọc thông báo hoặc xác nhận chỗ từ danh sách chờ.
+- **Sinh viên** chọn ngày, giờ, thời lượng và khu vực, rồi chọn ghế trong sơ đồ theo dãy hoặc chế độ danh sách. Chi tiết hiển thị vị trí, giờ trống và ảnh thật nếu đã được tải. Sau khi xác nhận, vào **Chỗ của tôi** để hủy, gia hạn, trả chỗ sớm, đọc thông báo hoặc xác nhận chỗ từ danh sách chờ.
 - **Nhận chỗ tại quầy** sinh viên đến trước giờ đặt 5–10 phút và báo mã chỗ. Thủ thư và quản trị viên mở **Điều phối → Xem lịch và người đặt** để xem họ tên, email và mã tra cứu. Nhân viên có thể **Duyệt nhận chỗ** khi lượt còn hiệu lực. Khi sinh viên có mặt, nhân viên bấm **Xác nhận đã đến** trong khoảng từ 10 phút trước giờ đặt đến hạn nhận chỗ. Lượt quá hạn tự giải phóng ghế kể cả khi đã được duyệt. Sinh viên vào ngồi theo giờ đã đặt.
 - **Thông báo** nút hình chuông ở đầu trang hiển thị số tin chưa đọc. Nhân viên nhận tin khi có lượt đặt chờ duyệt. Sinh viên nhận kết quả duyệt hoặc từ chối và lời nhắc trước giờ đặt.
 - **Xếp chỗ trực tiếp** thủ thư mở **Điều phối → Xếp chỗ trực tiếp**, chọn thời lượng, tra cứu sinh viên bằng mã hoặc tạo lượt khách nếu đã bật tùy chọn. Lịch sử dụng hỗ trợ gia hạn, chuyển chỗ và trả sớm. Thao tác chuyển chỗ được lưu cùng lúc trong một giao dịch. Nếu chỗ mới bận, lượt cũ được giữ nguyên.
@@ -57,7 +57,7 @@ Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.v
 
 ## Cấu hình triển khai
 
-Khi nâng cấp từ sơ đồ mẫu, hệ thống giữ mã và lịch đặt của 24 ghế cũ, bổ sung 9 ghế mã C và ẩn phòng mẫu T1-P01 khỏi sơ đồ. Hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
+Khi nâng cấp từ sơ đồ cũ, lịch đặt đi theo vị trí ghế. Mã A12 đổi thành B12, mã B12 cũ thành B13, còn C01–C09 đổi thành B14–B22. Phòng mẫu T1-P01 được ẩn khỏi sơ đồ. Hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
 
 - Dùng một tiến trình máy chủ chạy liên tục với thư mục `DATA_DIR` trên ổ lưu trữ bền vững. Máy chủ xử lý hết hạn lượt, hàng chờ và thông báo khi trình duyệt đóng. Các trình duyệt nhận thông báo thay đổi qua SSE và tải lại dữ liệu sau khi kết nối lại. Nếu chạy sau reverse proxy, đặt `SECURE_COOKIE=1`, dùng HTTPS và tắt buffering tại `/api/events`.
 - Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Để mở tự đăng ký cho sinh viên VJU, cấu hình `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, rồi khởi động lại. Sinh viên xác nhận mã 6 chữ số gửi về hộp thư trường trước khi được cấp phiên. Mã dùng một lần, hết hạn sau 10 phút hoặc khi khởi động lại máy chủ. Khi chưa cấu hình, dùng tài khoản do quản trị viên cấp. Quyền nhân viên do quản trị viên cấp. Tích hợp SSO sau khi trường cung cấp dịch vụ.
