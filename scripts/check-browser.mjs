@@ -8,9 +8,10 @@ import { openLibrary } from '../library.mjs';
 import { makeServer } from '../server.mjs';
 
 const fixed = Date.parse('2026-12-07T08:59:00+07:00');
+let now = fixed;
 const evidence = process.env.EVIDENCE_DIR || 'shots';
 await mkdir(evidence, { recursive: true });
-const library = openLibrary(':memory:', { demo: true, clock: () => fixed });
+const library = openLibrary(':memory:', { demo: true, clock: () => now });
 const staffFixture = library.viewer(library.login('thuthu@thu-vien.example', 'ThuVien123!'));
 library.booking(staffFixture, { kind: 'block', seat_id: 'T1-A03',
   starts: Date.parse('2026-12-07T10:00:00+07:00'), ends: Date.parse('2026-12-07T11:00:00+07:00') });
@@ -232,6 +233,17 @@ try {
   await staff.click('nav [data-page="quan-tri"]');
   await staff.until('!!document.querySelector("[data-card=seat] .editor")', 'trang quản trị chỗ');
   assert.equal(await staff.evaluate('!!document.querySelector("[data-card=account]")'), false);
+  const studentFixture = library.viewer(library.login('sinhvien2@thu-vien.example', 'ThuVien123!'));
+  const late = library.booking(studentFixture, { seat_id: 'T1-A02',
+    starts: Date.parse('2026-12-07T09:00:00+07:00'), ends: Date.parse('2026-12-07T10:00:00+07:00') });
+  now = Date.parse('2026-12-07T09:16:00+07:00');
+  await staff.click('#notifications');
+  await staff.until('document.querySelector("#notification-list")?.textContent.includes("Lượt đặt quá hạn check-in")', 'thông báo quá hạn');
+  await staff.click('[data-open-booking]');
+  await staff.until('document.activeElement.id === "booking-' + late.id + '"', 'mở đúng lượt quá hạn từ thông báo');
+  await staff.click('#booking-' + late.id + ' [data-action="cancel-no-show"]');
+  await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await staff.until('document.querySelector("#booking-' + late.id + '")?.textContent.includes("Quá hạn check-in") && !document.querySelector("[data-action=cancel-no-show]")', 'hủy chỗ quá hạn');
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');

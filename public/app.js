@@ -591,16 +591,18 @@ function blockSeat(seat) {
 }
 
 const actionLabels = { approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
-  extend: 'Gia hạn', move: 'Đổi chỗ' };
+  'cancel-no-show': 'Hủy chỗ quá hạn', extend: 'Gia hạn', move: 'Đổi chỗ' };
 
 function record(item, dispatch) {
   const actions = [];
   if (item.status === 'reserved') {
-    if (dispatch && !item.awaiting_claim) actions.push(item.approved ? 'checkin' : 'approve', 'deny');
+    if (item.overdue && !item.awaiting_claim) {
+      if (dispatch) actions.push('cancel-no-show');
+    } else if (dispatch && !item.awaiting_claim) actions.push(item.approved ? 'checkin' : 'approve', 'deny');
     else if (dispatch || Date.now() < item.starts) actions.push('cancel');
   }
   if (item.status === 'active') actions.push('release');
-  if (['active','reserved'].includes(item.status)) {
+  if (['active','reserved'].includes(item.status) && !item.overdue) {
     actions.push('extend');
     if (dispatch) actions.push('move');
   }
@@ -608,9 +610,10 @@ function record(item, dispatch) {
   const name = dispatch ? item.name || item.guest : null;
   const historic = !state.catalog.floors.some(floor => floor.id === item.floor_id);
   const status = item.denied ? 'denied' : item.status === 'active' && Date.now() < item.starts ? 'present' : item.status;
-  const statusBadge = item.status === 'reserved' && !item.awaiting_claim
+  const statusBadge = item.overdue && !item.awaiting_claim ? '<span class="badge reserved">Quá hạn · Chờ thủ thư xử lý</span>'
+    : item.status === 'reserved' && !item.awaiting_claim
     ? '<span class="badge reserved">' + (item.approved ? 'Đã duyệt · Chờ đến quầy' : 'Chờ duyệt tại quầy') + '</span>' : badge(status);
-  return '<article class="record panel"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
+  return '<article class="record panel" id="booking-' + item.id + '" tabindex="-1"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
     + '</h3>' + statusBadge + '</div><p class="muted">' + period(item.starts, item.ends)
     + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '')
     + (historic ? ' · Sơ đồ cũ' : '') + '</p>'
@@ -632,12 +635,19 @@ async function refreshAgenda() {
     if (request !== state.agendaRequests || records !== $('#records')) return;
     const seat = dispatch ? $('#agenda-seat').value.trim().toUpperCase() : '';
     const visible = seat ? items.filter(item => item.seat_id === seat) : items;
+    if (dispatch) visible.sort((a, b) => Number(b.overdue) - Number(a.overdue));
     records.innerHTML = visible.length ? visible.map(item => record(item, dispatch)).join('')
       : '<div class="panel empty">Chưa có lượt sử dụng.</div>';
     records.onclick = event => {
       const button = event.target.closest('[data-record]');
       if (button) editRecord(items.find(item => item.id === Number(button.dataset.record)), button.dataset.action);
     };
+    const target = dispatch && state.agendaTarget && document.getElementById('booking-' + state.agendaTarget);
+    if (target) {
+      state.agendaTarget = null;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'center' });
+    }
   } catch (error) {
     if (request === state.agendaRequests) records.textContent = error.message;
   }
@@ -657,10 +667,18 @@ function renderNotifications(data) {
   const content = (data.unread ? '<button class="button secondary" type="button" id="read-notifications">Đánh dấu tất cả đã đọc</button>' : '')
     + (data.notifications.length ? data.notifications.map(item =>
       '<article class="' + (item.seen ? 'supplement-row' : 'notice') + '"><strong>' + esc(item.title)
-      + '</strong><p>' + esc(item.detail) + '</p><small>' + dateLabel(item.created) + ' · ' + time(item.created) + '</small></article>').join('')
+      + '</strong><p>' + esc(item.detail) + '</p><small>' + dateLabel(item.created) + ' · ' + time(item.created) + '</small>'
+      + (item.booking_id ? '<div class="actions"><a class="button secondary" data-open-booking href="#dieu-phoi?date='
+        + zoneDate(item.booking_starts) + '&amp;booking=' + Number(item.booking_id) + '">Mở lượt đặt</a></div>' : '') + '</article>').join('')
       : '<p class="muted">Chưa có thông báo.</p>');
   if (list.innerHTML === content) return;
   list.innerHTML = content;
+  list.onclick = event => {
+    const link = event.target.closest('[data-open-booking]');
+    if (!link) return;
+    modal.close();
+    if (link.hash === location.hash) route();
+  };
   const read = $('#read-notifications');
   if (read) read.onclick = async () => {
     read.disabled = true;
@@ -721,7 +739,7 @@ function editRecord(item, action) {
   dialog(actionLabels[action], '<p>' + esc(item.seat_id) + ' · ' + period(item.starts, item.ends)
     + '</p>' + (action === 'approve' ? '<p>Sinh viên sẽ nhận thông báo duyệt và vẫn cần đến quầy để xác nhận có mặt.</p>'
       : action === 'checkin' ? '<p>Xác nhận khi sinh viên có mặt tại quầy, từ 10 phút trước giờ đặt đến hạn nhận chỗ.</p>'
-      : action === 'deny' ? '<p>Chỗ sẽ được giải phóng và sinh viên sẽ nhận thông báo.</p>' : '')
+      : ['deny','cancel-no-show'].includes(action) ? '<p>Chỗ sẽ được giải phóng và sinh viên sẽ nhận thông báo.</p>' : '')
     + '<form>' + fields + '<p class="error" role="alert"></p><button class="button" type="submit">' + actionLabels[action] + '</button></form>');
   modalForm(async data => {
     await api('/api/bookings/' + item.id, 'PATCH', { action, minutes: Number(data.get('minutes')), seat_id: data.get('seat_id')?.trim().toUpperCase() });
@@ -735,12 +753,14 @@ function editRecord(item, action) {
 function route() {
   if (!state.catalog) return;
   const user = state.catalog.viewer;
-  let page = location.hash.slice(1);
+  let [page, query] = location.hash.slice(1).split('?');
+  const params = new URLSearchParams(query);
   const qr = /^check-in=([a-f0-9]{40})$/.exec(page);
   if (!(page in pages)) page = 'dat-cho';
   if (page === 'dieu-phoi' && (!user || user.role === 'student')) page = 'dat-cho';
   if (page === 'quan-tri' && (!user || user.role === 'student')) page = 'dat-cho';
   state.page = page;
+  state.agendaTarget = page === 'dieu-phoi' ? Number(params.get('booking')) : null;
   state.requests++;
   state.agendaRequests++;
   state.walking = false;
@@ -772,7 +792,13 @@ function route() {
     other.innerHTML = '<div class="page-heading"><h2 id="agenda-title">Lịch sử dụng</h2><div class="actions"><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
       + zoneDate(state.catalog.now) + '"></label><label>Mã chỗ<input id="agenda-seat" placeholder="Tất cả chỗ"></label></div></div>'
       + '<div id="records" class="records"></div><div id="staff-tools" class="supplement-grid"></div>';
-    $('#agenda-date').onchange = () => void refreshAgenda();
+    const date = params.get('date') || '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) $('#agenda-date').value = date;
+    if (!$('#agenda-date').value) $('#agenda-date').value = zoneDate(state.catalog.now);
+    $('#agenda-date').onchange = () => {
+      state.agendaTarget = null;
+      void refreshAgenda();
+    };
     $('#agenda-seat').oninput = () => void refreshAgenda();
     staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now), block: id => blockSeat({ id }) });
   } else if (page === 'cho-cua-toi') {

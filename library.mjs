@@ -256,8 +256,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function sweep(now = clock()) {
     run(`UPDATE bookings SET status=CASE status WHEN 'reserved' THEN 'expired' ELSE 'completed' END
-       WHERE (status='reserved' AND (ends<=? OR starts+(SELECT grace_minutes FROM rules)*60000<=?))
-          OR (status IN ('active','blocked') AND ends<=?)`, now, now, now);
+       WHERE status IN ('reserved','active','blocked') AND ends<=?`, now);
+    extras.alertOverdue(now);
     run('DELETE FROM sessions WHERE expires<=?', now);
   }
 
@@ -407,14 +407,21 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       requireValue(before && (staff(actor) || before.user_id === actor.id), 'Không tìm thấy lượt đặt.', 404);
       const { action } = body;
       const { status, kind, starts, ends } = before;
+      const overdue = status === 'reserved' && kind === 'online' && now >= starts + settings().grace_minutes * minute;
       const approved = Boolean(get('SELECT 1 FROM booking_approvals WHERE booking_id=?', id));
       const hold = get("SELECT id FROM waitlist WHERE booking_id=? AND state='offered'", id);
       requireValue(!hold || (staff(actor) && action === 'cancel'), 'Xác nhận hoặc hủy chỗ giữ từ danh sách chờ trước.', 409);
+      requireValue(!overdue || ['cancel','cancel-no-show'].includes(action), 'Lượt đặt đã quá hạn check-in và đang chờ thủ thư xử lý.', 409);
       switch (action) {
+        case 'cancel-no-show':
+          requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể hủy lượt quá hạn.', 403);
+          requireValue(overdue, 'Lượt đặt đã được xử lý hoặc chưa quá hạn check-in.', 409);
+          run("UPDATE bookings SET status='expired' WHERE id=?", id);
+          break;
         case 'cancel':
           requireValue((status === 'reserved' && (staff(actor) || now < starts))
             || (status === 'blocked' && staff(actor)), 'Không thể hủy lượt này.');
-          run("UPDATE bookings SET status='cancelled' WHERE id=?", id);
+          run('UPDATE bookings SET status=? WHERE id=?', overdue ? 'expired' : 'cancelled', id);
           if (hold) run("UPDATE waitlist SET state='cancelled' WHERE id=?", hold.id);
           break;
         case 'approve':
@@ -478,7 +485,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       }
       const after = get('SELECT * FROM bookings WHERE id=?', id);
       audit(actor, id, action, before, after);
-      if (staff(actor) && ['cancel','move','approve','checkin','deny'].includes(action)) extras.bookingNotice(after, action, id);
+      if (staff(actor) && ['cancel','cancel-no-show','move','approve','checkin','deny'].includes(action)) {
+        extras.bookingNotice(after, overdue ? 'cancel-no-show' : action, id);
+      }
       return { ...after, approved: approved || action === 'approve' };
     });
   }
@@ -624,13 +633,15 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function history(actor, date, mine) {
     requireValue(actor, 'Đăng nhập để xem lịch.', 401);
+    const deadline = clock() - settings().grace_minutes * minute;
     const decisions = `EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied,
-      EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved`;
+      EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved,
+      (b.kind='online' AND b.status='reserved' AND b.starts<=?) AS overdue`;
     if (mine) {
       return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${decisions} FROM bookings b JOIN seats s ON s.id=b.seat_id
         JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
-        ORDER BY starts DESC LIMIT 150`, actor.id);
+        ORDER BY starts DESC LIMIT 150`, deadline, actor.id);
     }
     requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
@@ -639,7 +650,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       FROM bookings b JOIN seats s ON s.id=b.seat_id
       JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id
       LEFT JOIN room_groups g ON g.booking_id=b.id
-      WHERE b.starts<? AND b.ends>? ORDER BY starts`, dayStart(date) + day, dayStart(date));
+      WHERE b.starts<? AND b.ends>? ORDER BY starts`, deadline, dayStart(date) + day, dayStart(date));
   }
 
   function adminData(actor) {

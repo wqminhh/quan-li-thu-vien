@@ -17,7 +17,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
   function bookingNotice(booking, action, bookingId = booking.id, detail = '') {
     const titles = { online: 'Đã giữ chỗ · Chờ duyệt', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
       move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
-      approve: 'Đã duyệt nhận chỗ', checkin: 'Đã xác nhận bạn có mặt', deny: 'Đã từ chối nhận chỗ' };
+      approve: 'Đã duyệt nhận chỗ', checkin: 'Đã xác nhận bạn có mặt', deny: 'Đã từ chối nhận chỗ',
+      'cancel-no-show': 'Đã hủy chỗ do quá hạn check-in' };
     if (!titles[action]) return;
     notify(booking.user_id, action + '-' + bookingId + '-' + (action === 'move' ? booking.seat_id : ''),
       titles[action], booking.seat_id + ' · ' + formatter.format(booking.starts) + (detail ? ' · ' + detail : ''));
@@ -26,6 +27,19 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         notify(recipient.id, 'dispatch-' + bookingId, 'Có lượt đặt chờ duyệt',
           booking.seat_id + ' · ' + formatter.format(booking.starts));
       }
+    }
+  }
+
+  function alertOverdue(now) {
+    const deadline = now - settings().grace_minutes * minute;
+    const alerts = all(`SELECT b.id,b.seat_id,b.starts,u.id AS recipient FROM bookings b
+      CROSS JOIN users u WHERE b.kind='online' AND b.status='reserved' AND b.starts<=? AND b.ends>?
+      AND u.enabled=1 AND u.role IN ('staff','admin')
+      AND NOT EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered')
+      AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=u.id AND n.event_key='dispatch-overdue-' || b.id)`, deadline, now);
+    for (const booking of alerts) {
+      notify(booking.recipient, 'dispatch-overdue-' + booking.id, 'Lượt đặt quá hạn check-in',
+        booking.seat_id + ' · ' + formatter.format(booking.starts) + ' · Mở lượt đặt để xử lý hủy chỗ.');
     }
   }
 
@@ -82,7 +96,12 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     return {
       favorites: all(`SELECT f.seat_id,s.zone_id,z.floor_id FROM favorites f JOIN seats s ON s.id=f.seat_id
         JOIN zones z ON z.id=s.zone_id WHERE f.user_id=? AND s.published=1 AND z.floor_id=? ORDER BY f.seat_id`, user.id, floorId()),
-      notifications: all('SELECT id,title,detail,created,seen FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 60', user.id),
+      notifications: all(`SELECT n.id,n.title,n.detail,n.created,n.seen,
+        CASE WHEN b.status='reserved' THEN b.id END AS booking_id,
+        CASE WHEN b.status='reserved' THEN b.starts END AS booking_starts
+        FROM notifications n LEFT JOIN bookings b ON ?=1 AND n.event_key LIKE 'dispatch-overdue-%'
+        AND b.id=CAST(substr(n.event_key,length('dispatch-overdue-')+1) AS INTEGER)
+        WHERE n.user_id=? ORDER BY n.id DESC LIMIT 60`, Number(staff(user)), user.id),
       unread: get('SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND seen IS NULL', user.id).count,
       waitlist: all(`SELECT w.id,w.starts,w.ends,w.state,w.hold_until,z.name,b.seat_id FROM waitlist w
         JOIN zones z ON z.id=w.zone_id LEFT JOIN bookings b ON b.id=w.booking_id
@@ -216,5 +235,5 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     }
   }
 
-  return { personal, modify, issues, report, deliver, waiting, remind, bookingNotice };
+  return { personal, modify, issues, report, deliver, waiting, remind, alertOverdue, bookingNotice };
 }
