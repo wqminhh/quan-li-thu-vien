@@ -206,6 +206,19 @@ dialog::backdrop{background:#142d2496}
 .supplement-row .actions{margin-top:5px}
 .report-form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .table-scroll{overflow:auto}
+.peak-chart{margin:18px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.peak-chart h3{font-size:17px}
+#peak-result{font-weight:700;color:var(--accent);margin:8px 0}
+.peak-grid{font-size:12px}
+.peak-row{display:grid;grid-template-columns:86px minmax(0,1fr) minmax(0,1fr);gap:6px 12px;align-items:center;padding:5px 4px}
+.peak-row+.peak-row{border-top:1px solid var(--line)}
+.peak-highlight{background:var(--soft);font-weight:700}
+.peak-cell{display:flex;gap:4px;align-items:center}
+.peak-cell meter{min-width:0;flex:1;height:12px;accent-color:var(--accent)}
+.peak-cell meter::-webkit-meter-optimum-value{background:var(--accent)}
+.peak-cell[data-series="Dãy B"] meter::-webkit-meter-optimum-value{background:var(--vermilion)}
+.peak-cell[data-series="Dãy B"] meter::-moz-meter-bar{background:var(--vermilion)}
+.peak-cell span{min-width:34px;text-align:right}
 table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
 th,td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 @media(max-width:1150px){.sidebar{width:190px}.workspace{margin-left:190px}.topbar,.main{padding-left:20px;padding-right:20px}.filter-panel{grid-template-columns:1fr;gap:10px}.booking-layout{grid-template-columns:minmax(0,1fr) minmax(225px,.46fr)}}

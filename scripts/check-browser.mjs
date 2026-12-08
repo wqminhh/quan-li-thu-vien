@@ -363,6 +363,37 @@ try {
   await admin.until('!document.querySelector("#checkin-rule-error").hidden', 'giao diện từ chối hạn bằng thời lượng tối thiểu');
   assert.equal(library.catalog().rules.grace_minutes, 15);
 
+  now = Date.parse('2026-12-08T09:00:00+07:00');
+  library.booking(staffFixture, { kind: 'block', seat_id: 'T1-A02', starts: now, ends: now + 60 * 60_000 });
+  library.booking(staffFixture, { kind: 'walkin', seat_id: 'T1-A01', minutes: 60 });
+  library.booking(staffFixture, { kind: 'walkin', seat_id: 'T1-B01', minutes: 30 });
+  now = Date.parse('2026-12-09T10:00:00+07:00');
+  library.booking(staffFixture, { kind: 'walkin', seat_id: 'T1-A01', minutes: 30 });
+  now = Date.parse('2026-12-09T11:00:00+07:00');
+  await admin.click('nav [data-page="dieu-phoi"]');
+  await admin.until('!!document.querySelector(".report-form")', 'mở thống kê');
+  await admin.click('#staff-tools details:last-of-type summary');
+  async function selectReport(from, to) {
+    await admin.evaluate(`(() => {
+      const form = document.querySelector('.report-form');
+      form.elements.from.value = ${JSON.stringify(from)};
+      form.elements.to.value = ${JSON.stringify(to)};
+      form.requestSubmit();
+    })()`);
+  }
+  await selectReport('2026-12-08','2026-12-09');
+  await admin.until('!!document.querySelector("#peak-result")', 'biểu đồ từ dữ liệu nhiều ngày');
+  assert.match(await admin.evaluate('document.querySelector("#peak-result").textContent'), /09:00–10:00 · 2,3%/);
+  assert.equal(await admin.evaluate('document.querySelector("[data-hour=\\"9\\"] [data-series=\\"Dãy A\\"] span").textContent'), '4,8%');
+  assert.equal(await admin.evaluate('document.querySelector("[data-hour=\\"9\\"] [data-series=\\"Dãy B\\"] span").textContent'), '1,1%');
+  const csv = await admin.evaluate('fetch(document.querySelector("#download-report").href).then(r=>r.text())');
+  assert.ok(csv.split('\r\n').some(line => line.includes('"Dãy A · Sát cửa sổ","9","1260","60","4.8"')));
+  assert.ok(csv.split('\r\n').some(line => line.includes('"Dãy B · Trong phòng","9","2640","30","1.1"')));
+  await admin.evaluate('document.querySelector("#peak-title").scrollIntoView({block:"start"})');
+  await admin.screenshot('peak-hours-room501.png');
+  await selectReport('2026-12-10','2026-12-10');
+  await admin.until('document.querySelector(".peak-chart")?.textContent.includes("Không có giờ mở cửa hoặc công suất")', 'trạng thái báo cáo trống');
+
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
@@ -371,6 +402,7 @@ try {
   console.log('Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.');
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
   console.log('Hai phiên trình duyệt: phiên bị thu hồi xóa lịch và hộp thoại, bỏ phản hồi cũ và tải lại đúng lịch sau đăng nhập.');
+  console.log('Biểu đồ Phòng 501: cao điểm 09:00–10:00 (2,3%), Dãy A 4,8%, Dãy B 1,1%; đối chiếu đúng số phút trong CSV.');
 } finally {
   socket?.close();
   chrome.kill();

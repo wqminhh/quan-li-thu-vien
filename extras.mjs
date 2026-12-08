@@ -189,7 +189,7 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     const now = clock();
     for (const zone of zones) {
       const hourly = Array.from({ length: 24 }, (_, hour) => ({
-        floor: zone.floor, zone: zone.name, hour, open_minutes: 0, used_minutes: 0, no_show: 0, online: 0, walkin: 0
+        floor: zone.floor, zone: zone.name, zone_id: zone.id, hour, open_minutes: 0, used_minutes: 0, no_show: 0, online: 0, walkin: 0
       }));
       const items = records.filter(record => record.zone_id === zone.id);
       for (let date = first; date < last && date < now; date += day) {
@@ -211,10 +211,12 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
           }
         }
       }
-      rows.push(...hourly.filter(row => row.open_minutes || row.online || row.walkin).map(row => ({
-        ...row, open_minutes: Math.round(row.open_minutes), used_minutes: Math.round(row.used_minutes),
-        utilization: row.open_minutes > 0 ? Math.round(1000 * row.used_minutes / row.open_minutes) / 10 : 0
-      })));
+      for (const row of hourly.filter(row => row.open_minutes || row.online || row.walkin)) {
+        const open = Math.round(row.open_minutes * 100) / 100;
+        const used = Math.round(row.used_minutes * 100) / 100;
+        rows.push({ ...row, open_minutes: open, used_minutes: used,
+          utilization: open > 0 ? Math.round(1000 * used / open) / 10 : 0 });
+      }
     }
     return rows;
   }

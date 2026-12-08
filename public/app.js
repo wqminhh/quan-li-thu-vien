@@ -957,7 +957,8 @@ function route() {
       $('#queue-title').scrollIntoView({ block: 'start' });
     };
     void refreshDispatchQueue();
-    staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now), block: id => blockSeat({ id }) });
+    staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now),
+      block: id => blockSeat({ id }), roomLayout: state.catalog.roomLayout });
   } else if (page === 'cho-cua-toi') {
     other.innerHTML = '<div class="page-heading"><h1>Chỗ của tôi</h1></div>'
       + (user ? '<div class="notice">' + arrivalInstruction
