@@ -358,8 +358,40 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   function audit(actor, id, action, before, after) {
-    if (staff(actor)) run('INSERT INTO audit(actor,booking_id,action,at,before_state,after_state) VALUES(?,?,?,?,?,?)',
-      actor.id, id, action, clock(), before ? JSON.stringify(before) : null, JSON.stringify(after));
+    if (staff(actor) || ['reschedule-time','reschedule-seat'].includes(action)) {
+      return run('INSERT INTO audit(actor,booking_id,action,at,before_state,after_state) VALUES(?,?,?,?,?,?)',
+        actor.id, id, action, clock(), before ? JSON.stringify(before) : null, JSON.stringify(after)).lastInsertRowid;
+    }
+  }
+
+  function rescheduleBooking(actor, before, body, now, approved) {
+    requireValue(actor.role === 'student' && before.user_id === actor.id, 'Chỉ sinh viên sở hữu lượt đặt có thể tự đổi.', 403);
+    requireValue(before.kind === 'online' && before.status === 'reserved' && now < before.starts,
+      'Chỉ có thể đổi lượt online còn hiệu lực trước giờ bắt đầu.', 409);
+    const target = liveSeat(clean(body.seat_id).toUpperCase());
+    requireValue(target, 'Chọn một chỗ đang phục vụ.', 404);
+    const members = get('SELECT members FROM room_groups WHERE booking_id=?', before.id)?.members;
+    const capacity = get('SELECT capacity FROM rooms WHERE seat_id=?', target.id)?.capacity;
+    requireValue(members ? capacity >= members : !capacity, 'Chọn chỗ cùng loại và đủ sức chứa.');
+
+    const starts = body.starts;
+    const ends = starts + (before.ends - before.starts);
+    const timeChanged = starts !== before.starts;
+    requireValue(timeChanged || target.id !== before.seat_id, 'Chọn ghế hoặc giờ khác.');
+    if (timeChanged) {
+      enforceSlot(starts, ends, now, 'online');
+      requireValue(starts > now, 'Chọn giờ bắt đầu sau thời điểm hiện tại.');
+    } else requireValue(insideHours(starts, ends), 'Khung giờ nằm ngoài giờ mở cửa hoặc rơi vào ngày nghỉ.');
+
+    // The update triggers exclude this booking and reject conflicts atomically.
+    run('UPDATE bookings SET seat_id=?,starts=?,ends=?,checkin_deadline=? WHERE id=?',
+      target.id, starts, ends, timeChanged ? checkinDeadline(starts) : before.checkin_deadline, before.id);
+    if (timeChanged) run('DELETE FROM booking_approvals WHERE booking_id=?', before.id);
+    const after = { ...get('SELECT * FROM bookings WHERE id=?', before.id), approved: approved && !timeChanged };
+    const action = timeChanged ? 'reschedule-time' : 'reschedule-seat';
+    const event = audit(actor, before.id, action, { ...before, approved }, after);
+    extras.bookingNotice(after, action, before.id, '', event);
+    return after;
   }
 
   function booking(actor, body) {
@@ -425,6 +457,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       requireValue(!hold || (staff(actor) && action === 'cancel'), 'Xác nhận hoặc hủy chỗ giữ từ danh sách chờ trước.', 409);
       requireValue(!overdue || ['cancel','cancel-no-show'].includes(action), 'Lượt đặt đã quá hạn check-in và đang chờ thủ thư xử lý.', 409);
       switch (action) {
+        case 'reschedule':
+          return rescheduleBooking(actor, before, body, now, approved);
         case 'cancel-no-show':
           requireValue(staff(actor), 'Chỉ thủ thư hoặc quản trị viên có thể hủy lượt quá hạn.', 403);
           requireValue(overdue, 'Lượt đặt đã được xử lý hoặc chưa quá hạn check-in.', 409);
@@ -499,7 +533,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       const after = get('SELECT * FROM bookings WHERE id=?', id);
       audit(actor, id, action, before, after);
       if (staff(actor) && ['cancel','cancel-no-show','move','approve','checkin','deny'].includes(action)) {
-        extras.bookingNotice(after, overdue ? 'cancel-no-show' : action, id);
+        const event = action === 'approve' ? get("SELECT MAX(id) AS id FROM audit WHERE booking_id=? AND action='reschedule-time'", id).id : null;
+        extras.bookingNotice(after, overdue ? 'cancel-no-show' : action, id, '', event);
       }
       return { ...after, approved: approved || action === 'approve' };
     });

@@ -627,7 +627,7 @@ function blockSeat(seat) {
 }
 
 const actionLabels = { approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
-  'cancel-no-show': 'Hủy chỗ quá hạn', extend: 'Gia hạn', move: 'Đổi chỗ' };
+  'cancel-no-show': 'Hủy chỗ quá hạn', extend: 'Gia hạn', move: 'Đổi chỗ', reschedule: 'Đổi ghế hoặc giờ' };
 
 const queueGroups = [
   ['overdue', 'Quá hạn', 'cancel-no-show'],
@@ -683,6 +683,8 @@ function record(item, dispatch) {
     if (dispatch) actions.push('move');
   }
   if (item.status === 'blocked' && dispatch) actions.push('cancel');
+  if (!dispatch && state.catalog.viewer?.role === 'student' && item.kind === 'online' && item.status === 'reserved'
+    && state.catalog.now < item.starts) actions.unshift('reschedule');
   const name = dispatch ? item.name || item.guest : null;
   const historic = !state.catalog.floors.some(floor => floor.id === item.floor_id);
   const status = item.denied ? 'denied' : item.status === 'active' && Date.now() < item.starts ? 'present' : item.status;
@@ -802,7 +804,76 @@ async function refreshPersonal(redraw = false) {
   }
 }
 
+function rescheduleDialog(item) {
+  const oldDate = zoneDate(item.starts);
+  const duration = item.ends - item.starts;
+  dialog(actionLabels.reschedule, '<div class="notice"><strong>Lượt hiện tại · ' + esc(item.seat_id) + '</strong><p>'
+    + period(item.starts, item.ends) + '</p></div>'
+    + '<form id="reschedule-form"><div class="fields"><label>Ngày mới<input name="date" type="date" value="' + oldDate + '" required></label>'
+    + '<label>Giờ mới<input name="time" type="time" value="' + clockLabel((item.starts - dayStart(oldDate)) / minute) + '" required></label>'
+    + '<label>Ghế mới<select name="seat_id" required></select></label></div>'
+    + '<p id="reschedule-preview" class="notice" role="status"></p><p class="error" role="alert"></p>'
+    + '<button class="button" type="submit" disabled>Xác nhận đổi</button></form>');
+  const form = $('#reschedule-form');
+  const { date, time: startTime, seat_id: seat } = form.elements;
+  const preview = $('#reschedule-preview');
+  const error = form.querySelector('.error');
+  const submit = form.querySelector('[type=submit]');
+  const start = () => Date.parse(date.value + 'T' + startTime.value + ':00+07:00');
+  let request = 0;
+
+  function updatePreview() {
+    const starts = start();
+    const changedTime = starts !== item.starts;
+    submit.disabled = !seat.value || (!changedTime && seat.value === item.seat_id);
+    preview.textContent = seat.value ? 'Lượt mới · ' + seat.value + ' · ' + period(starts, starts + duration)
+      + (changedTime ? ' · Chờ duyệt lại' : '') : 'Chọn ngày và giờ còn chỗ.';
+  }
+
+  async function loadSeats() {
+    const id = ++request;
+    const starts = start();
+    const ends = starts + duration;
+    const previous = seat.value || item.seat_id;
+    seat.replaceChildren(new Option('Đang tải…', ''));
+    submit.disabled = true;
+    error.textContent = '';
+    if (!(starts > state.catalog.now)) {
+      seat.replaceChildren(new Option('Chọn giờ trong tương lai', ''));
+      updatePreview();
+      return;
+    }
+    try {
+      const { seats } = await api('/api/availability?' + new URLSearchParams({ starts, ends }));
+      if (!form.isConnected || id !== request) return;
+      const candidates = seats.filter(candidate => (item.members ? candidate.capacity >= item.members : !candidate.capacity)
+        && (candidate.status === 'free' || (candidate.id === item.seat_id && candidate.status === 'reserved'
+          && starts < item.ends && ends > item.starts)));
+      seat.replaceChildren(...candidates.map(candidate => new Option(candidate.id, candidate.id)));
+      if (candidates.some(candidate => candidate.id === previous)) seat.value = previous;
+      if (!candidates.length) seat.add(new Option('Không còn ghế phù hợp', ''));
+      updatePreview();
+    } catch (problem) {
+      if (!form.isConnected || id !== request) return;
+      seat.replaceChildren(new Option('Chưa tải được ghế', ''));
+      error.textContent = problem.message;
+      updatePreview();
+    }
+  }
+
+  date.onchange = startTime.onchange = loadSeats;
+  seat.onchange = updatePreview;
+  modalForm(async data => {
+    await api('/api/bookings/' + item.id, 'PATCH', { action: 'reschedule', seat_id: data.get('seat_id'), starts: start() });
+    modal.close();
+    toast('Đã cập nhật lượt đặt.');
+    void refreshAgenda();
+  });
+  void loadSeats();
+}
+
 function editRecord(item, action) {
+  if (action === 'reschedule') return rescheduleDialog(item);
   let fields = '';
   if (action === 'extend') {
     const options = [];

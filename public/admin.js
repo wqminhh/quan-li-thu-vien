@@ -84,6 +84,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
     },
     audit() {
       const actions = { online: 'Đặt online', walkin: 'Xếp trực tiếp', block: 'Tạm ngưng',
+        'reschedule-time': 'Sinh viên đổi giờ', 'reschedule-seat': 'Sinh viên đổi ghế',
         approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến',
         deny: 'Từ chối nhận chỗ', 'cancel-no-show': 'Hủy do quá hạn check-in', release: 'Trả chỗ',
         extend: 'Gia hạn', move: 'Đổi chỗ', cancel: 'Hủy lượt' };

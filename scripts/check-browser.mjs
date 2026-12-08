@@ -257,6 +257,19 @@ try {
   await secondStaff.until('!document.querySelector(' + JSON.stringify(lateRow) + ')', 'lượt đã hủy biến mất ở phiên còn lại');
   const slot = { seat_id: 'T1-A02', starts: Date.parse('2026-12-07T09:30:00+07:00'), ends: next.starts };
   assert.equal(await mobile.evaluate(`fetch('/api/bookings', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(slot)})}).then(r=>r.status)`), 201);
+  await mobile.click('nav [data-page="cho-cua-toi"]');
+  await mobile.until('!!document.querySelector("[data-action=reschedule]")', 'sinh viên thấy nút đổi chỗ');
+  await mobile.click('[data-action=reschedule]');
+  await mobile.until('!!document.querySelector("#reschedule-form option[value=T1-A04]")', 'tải ghế trống để đổi');
+  await mobile.evaluate(`(() => {
+    const seat = document.querySelector('#reschedule-form [name=seat_id]');
+    seat.value = 'T1-A04';
+    seat.dispatchEvent(new Event('change'));
+  })()`);
+  assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /Lượt hiện tại · T1-A02.*Lượt mới · T1-A04/s);
+  await mobile.screenshot('reschedule-booking.png');
+  await mobile.click('#reschedule-form [type=submit]');
+  await mobile.until('!document.querySelector("dialog").open && document.querySelector("#records").textContent.includes("T1-A04")', 'đổi ghế thành công');
   now = Date.parse('2026-12-07T09:49:00+07:00');
   await secondStaff.until('!!document.querySelector("[data-queue-group=overdue] [data-queue-booking]")', 'đồng hồ làm lượt chưa đến quá hạn');
   const dueRow = '[data-queue-group="due"] [data-queue-booking="' + next.id + '"]';

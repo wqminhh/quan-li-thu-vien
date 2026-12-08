@@ -14,17 +14,21 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
     if (result.changes) change();
   }
 
-  function bookingNotice(booking, action, bookingId = booking.id, detail = '') {
+  function bookingNotice(booking, action, bookingId = booking.id, detail = '', occurrence) {
     const titles = { online: 'Đã giữ chỗ · Chờ duyệt', walkin: 'Đã được xếp chỗ', cancel: 'Thủ thư đã hủy lượt',
       move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
       approve: 'Đã duyệt nhận chỗ', checkin: 'Đã xác nhận bạn có mặt', deny: 'Đã từ chối nhận chỗ',
-      'cancel-no-show': 'Đã hủy chỗ do quá hạn check-in' };
+      'cancel-no-show': 'Đã hủy chỗ do quá hạn check-in',
+      'reschedule-time': 'Đã đổi giờ · Chờ duyệt lại', 'reschedule-seat': 'Đã đổi ghế' };
     if (!titles[action]) return;
-    notify(booking.user_id, action + '-' + bookingId + '-' + (action === 'move' ? booking.seat_id : ''),
+    notify(booking.user_id, action + '-' + bookingId + '-' + (occurrence || (action === 'move' ? booking.seat_id : '')),
       titles[action], booking.seat_id + ' · ' + formatter.format(booking.starts) + (detail ? ' · ' + detail : ''));
-    if (action === 'online' || action === 'accepted') {
+    if (['online','accepted','reschedule-time','reschedule-seat'].includes(action)) {
+      const title = action === 'reschedule-time' ? 'Sinh viên đã đổi giờ · Chờ duyệt'
+        : action === 'reschedule-seat' ? 'Sinh viên đã đổi ghế' : 'Có lượt đặt chờ duyệt';
+      const event = 'dispatch-' + bookingId + (occurrence ? '-' + occurrence : '');
       for (const recipient of all("SELECT id FROM users WHERE enabled=1 AND role IN ('staff','admin')")) {
-        notify(recipient.id, 'dispatch-' + bookingId, 'Có lượt đặt chờ duyệt',
+        notify(recipient.id, event, title,
           booking.seat_id + ' · ' + formatter.format(booking.starts));
       }
     }
@@ -84,7 +88,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         (SELECT 1 FROM waitlist WHERE booking_id=b.id AND state='offered'))
         OR (status='active' AND ends BETWEEN ? AND ?))`, now, now + 15 * minute, now, now + 10 * minute)) {
       const start = b.starts >= now;
-      notify(b.user_id, (start ? 'starts-' : 'ends-') + b.id + (start ? '' : '-' + b.ends),
+      const occurrence = start ? get("SELECT MAX(id) AS id FROM audit WHERE booking_id=? AND action='reschedule-time'", b.id).id : b.ends;
+      notify(b.user_id, (start ? 'starts-' : 'ends-') + b.id + (occurrence ? '-' + occurrence : ''),
         start ? 'Sắp đến giờ đặt chỗ' : 'Sắp hết giờ sử dụng', b.seat_id + ' · ' + formatter.format(start ? b.starts : b.ends)
           + (start ? ' · Báo mã chỗ tại quầy trước giờ đặt 5–10 phút.' : ''));
     }

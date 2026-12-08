@@ -425,6 +425,47 @@ test('hàng đợi tại quầy chuyển nhóm theo đồng hồ và dùng đún
   assert.equal((await app.book(other, { ...defaults, starts: time('09:30') })).status, 201);
 });
 
+test('hai sinh viên đổi ghế đồng thời, giữ lượt khi xung đột và duyệt lại khi đổi giờ', async t => {
+  const app = await fixture(t);
+  const [one,two,staff,admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
+  const first = (await app.book(one)).body;
+  const second = (await app.book(two, { ...defaults, seat_id: 'T1-A02' })).body;
+  for (const item of [first, second]) assert.equal((await app.edit(staff, item.id, { action: 'approve' })).status, 200);
+  const change = (cookie, id, seat_id, starts = start) => app.edit(cookie, id, { action: 'reschedule', seat_id, starts });
+  assert.equal((await change(two,first.id,'T1-A03')).status, 404);
+  assert.equal((await change(staff,first.id,'T1-A03')).status, 403);
+  const sessions = [one,two];
+  const rows = [first,second];
+  const outcomes = await Promise.all(rows.map((item,index) => change(sessions[index],item.id,'T1-A03')));
+  assert.deepEqual(outcomes.map(item => item.status).sort(), [200,409]);
+  const winner = outcomes.findIndex(item => item.status === 200);
+  const loser = 1 - winner;
+  const mine = async index => (await app.api('/bookings?mine=1', { cookie: sessions[index] })).body[0];
+  assert.equal((await mine(loser)).seat_id, rows[loser].seat_id);
+  assert.equal((await mine(loser)).starts, start);
+  assert.equal((await mine(loser)).ends, end);
+  assert.equal((await mine(loser)).approved, 1);
+  assert.equal((await mine(loser)).checkin_deadline, time('09:15'));
+  assert.equal((await mine(winner)).approved, 1);
+  assert.equal((await mine(winner)).checkin_deadline, time('09:15'));
+  assert.equal((await app.admin(admin, 'rules', { ...app.library.catalog().rules, grace_minutes: 20 })).status, 200);
+  const moved = await change(sessions[winner],rows[winner].id,'T1-A03',time('09:30'));
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.id, rows[winner].id);
+  assert.equal(moved.body.ends, time('10:30'));
+  assert.equal((await mine(winner)).checkin_deadline, time('09:50'));
+  assert.equal((await mine(winner)).approved, 0);
+  assert.ok((await app.api('/dispatch-queue', { cookie: staff })).body.some(item => item.id === moved.body.id && item.queue_group === 'pending'));
+  const log = (await app.api('/admin', { cookie: admin })).body.audit.find(item => item.action === 'reschedule-time');
+  assert.equal(JSON.parse(log.before_state).starts, start);
+  assert.equal(JSON.parse(log.after_state).starts, time('09:30'));
+  assert.equal((await app.edit(staff, moved.body.id, { action: 'approve' })).status, 200);
+  const notices = (await app.api('/personal', { cookie: sessions[winner] })).body.notifications;
+  assert.equal(notices.filter(item => item.title === 'Đã duyệt nhận chỗ').length, 2);
+  app.at('09:30');
+  assert.equal((await change(sessions[winner], moved.body.id,'T1-A04',end)).status, 409);
+});
+
 test('dữ liệu cũ chuyển lượt duyệt quá sớm còn hiệu lực về chờ có mặt', async t => {
   const app = await fixture(t, { disk: true });
   app.at('08:40');
