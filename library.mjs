@@ -667,6 +667,20 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       WHERE b.starts<? AND b.ends>? ORDER BY starts`, now, now, dayStart(date) + day, dayStart(date));
   }
 
+  function dispatchQueue(actor) {
+    requireValue(staff(actor), 'Chỉ nhân viên có quyền xem hàng đợi tại quầy.', 403);
+    const now = clock();
+    return all(`SELECT b.id,b.seat_id,b.starts,b.ends,b.checkin_deadline,u.name,u.student_code,
+      CASE WHEN b.checkin_deadline<=? THEN 'overdue'
+        WHEN p.booking_id IS NULL THEN 'pending' ELSE 'due' END AS queue_group
+      FROM bookings b JOIN users u ON u.id=b.user_id
+      LEFT JOIN booking_approvals p ON p.booking_id=b.id
+      WHERE b.kind='online' AND b.status='reserved' AND b.checkin_deadline IS NOT NULL AND b.ends>?
+      AND (b.checkin_deadline<=? OR p.booking_id IS NULL OR b.starts<=?)
+      AND NOT EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered')
+      ORDER BY b.checkin_deadline,b.id`, now, now, now, now + earlyArrival);
+  }
+
   function adminData(actor) {
     requireValue(staff(actor), 'Chỉ nhân viên có quyền quản lý chỗ ngồi.', 403);
     return {
@@ -695,7 +709,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
-    findStudent, seatQR, extras,
+    findStudent, seatQR, dispatchQueue, extras,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),
     revision: () => get('SELECT value FROM revision WHERE id=1').value

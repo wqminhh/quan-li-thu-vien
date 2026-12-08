@@ -629,6 +629,46 @@ function blockSeat(seat) {
 const actionLabels = { approve: 'Duyệt nhận chỗ', checkin: 'Xác nhận đã đến', deny: 'Từ chối nhận chỗ', cancel: 'Hủy lượt', release: 'Trả chỗ sớm',
   'cancel-no-show': 'Hủy chỗ quá hạn', extend: 'Gia hạn', move: 'Đổi chỗ' };
 
+const queueGroups = [
+  ['overdue', 'Quá hạn', 'cancel-no-show'],
+  ['due', 'Sắp đến hạn', 'checkin'],
+  ['pending', 'Chờ duyệt', 'approve']
+];
+let queueRequest = 0;
+
+async function refreshDispatchQueue() {
+  const holder = $('#dispatch-queue');
+  if (!holder) return;
+  const request = ++queueRequest;
+  try {
+    const items = await api('/api/dispatch-queue');
+    if (!holder.isConnected || request !== queueRequest) return;
+    const content = queueGroups.map(([key, heading, action]) => {
+      const group = items.filter(item => item.queue_group === key);
+      return '<section class="queue-group" data-queue-group="' + key + '"><h3>' + heading + ' <span>' + group.length + '</span></h3>'
+        + (group.length ? group.map(item => '<article class="queue-item" data-queue-booking="' + item.id + '">'
+          + '<div><strong>' + esc(item.seat_id) + ' · ' + esc(item.name) + '</strong>'
+          + (item.student_code ? ' <span class="muted">(' + esc(item.student_code) + ')</span>' : '')
+          + '<p class="muted">' + period(item.starts, item.ends) + ' · Hạn check-in ' + time(item.checkin_deadline) + '</p></div>'
+          + '<button class="button secondary" type="button" data-queue-action="' + action + '">' + actionLabels[action]
+          + '</button></article>').join('') : '<p class="muted">Chưa có lượt.</p>') + '</section>';
+    }).join('');
+    if (holder.innerHTML !== content) {
+      const focused = holder.contains(document.activeElement) ? document.activeElement.closest('[data-queue-booking]')?.dataset.queueBooking : null;
+      holder.innerHTML = content;
+      if (focused) holder.querySelector('[data-queue-booking="' + focused + '"] button')?.focus({ preventScroll: true });
+    }
+    holder.onclick = event => {
+      const button = event.target.closest('[data-queue-action]');
+      if (!button) return;
+      const id = Number(button.closest('[data-queue-booking]').dataset.queueBooking);
+      editRecord(items.find(item => item.id === id), button.dataset.queueAction);
+    };
+  } catch (error) {
+    if (holder.isConnected && request === queueRequest && error.name !== 'AbortError') holder.textContent = error.message;
+  }
+}
+
 function record(item, dispatch) {
   const actions = [];
   if (item.status === 'reserved') {
@@ -783,6 +823,7 @@ function editRecord(item, action) {
     modal.close();
     toast('Đã cập nhật lượt sử dụng.');
     void refreshAgenda();
+    void refreshDispatchQueue();
     void refreshAvailability();
   });
 }
@@ -817,7 +858,8 @@ function route() {
   $('.work-heading')?.remove();
   if (page === 'dieu-phoi') {
     $('#booking-page').insertAdjacentHTML('afterbegin', '<div class="page-heading work-heading"><h1>Điều phối chỗ ngồi</h1>'
-      + '<button class="button" id="walk-start" type="button">Xếp chỗ trực tiếp</button></div>');
+      + '<div class="actions"><button class="button secondary" id="queue-jump" type="button">Cần xử lý</button>'
+      + '<button class="button" id="walk-start" type="button">Xếp chỗ trực tiếp</button></div></div>');
     $('#walk-start').onclick = () => {
       state.walking = !state.walking;
       $('#walkin').hidden = !state.walking;
@@ -826,7 +868,9 @@ function route() {
       void refreshAvailability();
     };
     other.className = 'staff-agenda';
-    other.innerHTML = '<div class="page-heading"><h2 id="agenda-title">Lịch sử dụng</h2><div class="actions"><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
+    other.innerHTML = '<section class="panel dispatch-queue" aria-labelledby="queue-title"><h2 id="queue-title" tabindex="-1">Cần xử lý</h2>'
+      + '<div id="dispatch-queue"><p class="muted">Đang tải hàng đợi…</p></div></section>'
+      + '<div class="page-heading"><h2 id="agenda-title">Lịch sử dụng</h2><div class="actions"><label>Ngày xem lịch<input id="agenda-date" type="date" value="'
       + zoneDate(state.catalog.now) + '"></label><label>Mã chỗ<input id="agenda-seat" placeholder="Tất cả chỗ"></label></div></div>'
       + '<div id="records" class="records"></div><div id="staff-tools" class="supplement-grid"></div>';
     const date = params.get('date') || '';
@@ -837,6 +881,11 @@ function route() {
       void refreshAgenda();
     };
     $('#agenda-seat').oninput = () => void refreshAgenda();
+    $('#queue-jump').onclick = () => {
+      $('#queue-title').focus({ preventScroll: true });
+      $('#queue-title').scrollIntoView({ block: 'start' });
+    };
+    void refreshDispatchQueue();
     staffTools($('#staff-tools'), { api, esc, toast, dateLabel, time, today: zoneDate(state.catalog.now), block: id => blockSeat({ id }) });
   } else if (page === 'cho-cua-toi') {
     other.innerHTML = '<div class="page-heading"><h1>Chỗ của tôi</h1></div>'
@@ -864,7 +913,7 @@ function queueRefresh() {
     try {
       await loadCatalog();
       if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || state.catalog.viewer.role === 'student'))) route();
-      await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal()]);
+      await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal(), refreshDispatchQueue()]);
     } catch (error) {
       if (error.name !== 'AbortError') connection(false);
     }
@@ -934,3 +983,4 @@ stream.onopen = () => { connection(true); queueRefresh(); };
 stream.onerror = () => connection(false);
 stream.addEventListener('change', queueRefresh);
 setInterval(() => { if (state.catalog?.viewer) queueRefresh(); }, 30_000);
+setInterval(() => { if (state.page === 'dieu-phoi') void refreshDispatchQueue(); }, 5_000);

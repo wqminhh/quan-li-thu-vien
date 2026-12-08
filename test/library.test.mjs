@@ -404,6 +404,27 @@ test('migration giữ cảnh báo cũ còn xử lý được và giới hạn h�
   }
 });
 
+test('hàng đợi tại quầy chuyển nhóm theo đồng hồ và dùng đúng quyền xử lý', async t => {
+  const app = await fixture(t);
+  const [student, other, staff, admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
+  app.at('08:40');
+  const first = (await app.book(student)).body;
+  const later = (await app.book(student, { ...defaults, starts: end, ends: time('11:00') })).body;
+  const queue = cookie => app.api('/dispatch-queue', { cookie });
+  assert.equal((await queue(student)).status, 403);
+  const groups = async () => (await queue(staff)).body.map(row => [row.id,row.queue_group]);
+  assert.deepEqual(await groups(), [[first.id,'pending'],[later.id,'pending']]);
+  assert.equal((await app.edit(staff, first.id, { action: 'approve' })).status, 200);
+  assert.deepEqual(await groups(), [[later.id,'pending']]);
+  app.at('08:50');
+  assert.deepEqual(await groups(), [[first.id,'due'],[later.id,'pending']]);
+  app.at('09:15');
+  assert.deepEqual(await groups(), [[first.id,'overdue'],[later.id,'pending']]);
+  assert.equal((await app.edit(admin, first.id, { action: 'cancel-no-show' })).status, 200);
+  assert.deepEqual(await groups(), [[later.id,'pending']]);
+  assert.equal((await app.book(other, { ...defaults, starts: time('09:30') })).status, 201);
+});
+
 test('dữ liệu cũ chuyển lượt duyệt quá sớm còn hiệu lực về chờ có mặt', async t => {
   const app = await fixture(t, { disk: true });
   app.at('08:40');

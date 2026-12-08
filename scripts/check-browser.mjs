@@ -236,14 +236,33 @@ try {
   const studentFixture = library.viewer(library.login('sinhvien2@thu-vien.example', 'ThuVien123!'));
   const late = library.booking(studentFixture, { seat_id: 'T1-A02',
     starts: Date.parse('2026-12-07T09:00:00+07:00'), ends: Date.parse('2026-12-07T10:00:00+07:00') });
+  const next = library.booking(studentFixture, { seat_id: 'T1-A02',
+    starts: Date.parse('2026-12-07T10:00:00+07:00'), ends: Date.parse('2026-12-07T11:00:00+07:00') });
+  library.editBooking(staffFixture, next.id, { action: 'approve' });
+  const secondStaff = await tab(1024, 850, false);
+  await login(secondStaff, 'thuthu');
+  await secondStaff.click('nav [data-page="dieu-phoi"]');
   now = Date.parse('2026-12-07T09:16:00+07:00');
   await staff.click('#notifications');
   await staff.until('document.querySelector("#notification-list")?.textContent.includes("Lượt đặt quá hạn check-in")', 'thông báo quá hạn');
   await staff.click('[data-open-booking]');
   await staff.until('document.activeElement.id === "booking-' + late.id + '"', 'mở đúng lượt quá hạn từ thông báo');
-  await staff.click('#booking-' + late.id + ' [data-action="cancel-no-show"]');
+  const lateRow = '[data-queue-group="overdue"] [data-queue-booking="' + late.id + '"]';
+  await secondStaff.until('!!document.querySelector(' + JSON.stringify(lateRow) + ')', 'cả hai phiên thấy lượt quá hạn');
+  await staff.click('#queue-jump');
+  await staff.screenshot('dispatch-queue.png');
+  await staff.click(lateRow + ' button');
   await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
   await staff.until('document.querySelector("#booking-' + late.id + '")?.textContent.includes("Quá hạn check-in") && !document.querySelector("[data-action=cancel-no-show]")', 'hủy chỗ quá hạn');
+  await secondStaff.until('!document.querySelector(' + JSON.stringify(lateRow) + ')', 'lượt đã hủy biến mất ở phiên còn lại');
+  const slot = { seat_id: 'T1-A02', starts: Date.parse('2026-12-07T09:30:00+07:00'), ends: next.starts };
+  assert.equal(await mobile.evaluate(`fetch('/api/bookings', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(slot)})}).then(r=>r.status)`), 201);
+  now = Date.parse('2026-12-07T09:49:00+07:00');
+  await secondStaff.until('!!document.querySelector("[data-queue-group=overdue] [data-queue-booking]")', 'đồng hồ làm lượt chưa đến quá hạn');
+  const dueRow = '[data-queue-group="due"] [data-queue-booking="' + next.id + '"]';
+  assert.equal(await secondStaff.evaluate('!!document.querySelector(' + JSON.stringify(dueRow) + ')'), false);
+  now = Date.parse('2026-12-07T09:50:00+07:00');
+  await secondStaff.until('!!document.querySelector(' + JSON.stringify(dueRow) + ')', 'tự chuyển nhóm khi mở cửa sổ check-in');
 
   async function loginReader(page, password) {
     await page.click('#account');

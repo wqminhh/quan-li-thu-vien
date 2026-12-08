@@ -186,6 +186,15 @@ dialog::backdrop{background:#142d2496}
 .admin-card .check-fields{display:flex;gap:9px;flex-wrap:wrap}
 .admin-card .check-fields label{display:flex;align-items:center;gap:4px}
 .staff-agenda{margin-top:18px}
+.dispatch-queue{padding:16px;margin-bottom:20px}
+.dispatch-queue h2{font-size:21px;margin-bottom:12px}
+#dispatch-queue{display:grid;gap:10px}
+.queue-group{border:1px solid var(--line);border-radius:8px;padding:12px}
+.queue-group h3{font-size:15px;margin-bottom:5px}
+.queue-group h3 span{margin-left:4px;color:var(--muted);font-weight:600}
+.queue-group[data-queue-group="overdue"]{border-left:3px solid var(--vermilion)}
+.queue-item{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding-top:8px}
+.queue-item+.queue-item{margin-top:8px;border-top:1px solid var(--line)}
 .detail-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .detail-actions .button{font-size:12px;padding-inline:5px}
 .wait-button{margin-top:12px}

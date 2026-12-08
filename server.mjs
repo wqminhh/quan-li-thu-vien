@@ -139,6 +139,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
           starts: Number(searchParams.get('starts')), ends: Number(searchParams.get('ends'))
         }));
         if (pathname === '/api/bookings') return json(library.history(viewer, searchParams.get('date'), searchParams.get('mine') === '1'));
+        if (pathname === '/api/dispatch-queue') return json(library.dispatchQueue(viewer));
         if (pathname === '/api/admin') return json(library.adminData(viewer));
         if (pathname === '/api/student') return json(library.findStudent(viewer, searchParams.get('code')));
         if (pathname === '/api/personal') return json(library.extras.personal(viewer));
