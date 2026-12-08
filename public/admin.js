@@ -54,7 +54,10 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
     rules() {
       const names = { advance_days: 'Số ngày đặt trước', min_minutes: 'Thời lượng tối thiểu (phút)', max_minutes: 'Thời lượng tối đa (phút)',
         step_minutes: 'Bước đặt chỗ (phút)', grace_minutes: 'Hạn check-in (phút)' };
-      return '<form data-type="rules">' + Object.entries(names).map(([key, label]) => input(key, label, 'number', rules[key], 'required min="0"')).join('')
+      return '<form data-type="rules">' + Object.entries(names).map(([key, label]) => input(key, label, 'number', rules[key],
+        key === 'grace_minutes' ? 'required min="1" max="120" aria-describedby="checkin-rule-hint"' : 'required min="0"')).join('')
+        + '<p id="checkin-rule-hint" class="muted">Hạn check-in phải ngắn hơn thời lượng đặt tối thiểu và chỉ áp dụng cho lượt đặt mới.</p>'
+        + '<p id="checkin-rule-error" class="error" role="alert" hidden></p>'
         + '<div class="check-fields">' + check('guests', 'Cho phép lượt khách', rules.guests) + '</div>' + save() + '</form>';
     },
     hours(id) {
@@ -163,6 +166,16 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         payload[field.name] = Number(field.value);
       }
       for (const field of form.querySelectorAll('input[type=checkbox]')) payload[field.name] = field.checked ? 1 : 0;
+      if (kind === 'rules') {
+        const error = form.querySelector('#checkin-rule-error');
+        const invalid = payload.grace_minutes >= payload.min_minutes;
+        error.hidden = !invalid;
+        error.textContent = invalid ? 'Hạn check-in phải ngắn hơn thời lượng đặt tối thiểu.' : '';
+        if (invalid) {
+          form.elements.grace_minutes.focus();
+          return;
+        }
+      }
       if (['zone','account'].includes(kind) && selector.value) payload.id = Number(selector.value);
       if (kind === 'hours') {
         const toMinutes = value => {

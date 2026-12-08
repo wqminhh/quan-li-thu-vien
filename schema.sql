@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   kind TEXT NOT NULL CHECK(kind IN ('online','walkin','block')),
   status TEXT NOT NULL CHECK(status IN ('reserved','active','blocked','cancelled','released','expired','completed')),
   starts INTEGER NOT NULL, ends INTEGER NOT NULL CHECK(ends > starts),
-  created INTEGER NOT NULL, first_start INTEGER,
+  created INTEGER NOT NULL, first_start INTEGER, checkin_deadline INTEGER,
   CHECK((kind='online' AND user_id IS NOT NULL) OR
         (kind='walkin' AND ((user_id IS NULL) <> (guest IS NULL))) OR
         (kind='block' AND user_id IS NULL AND guest IS NULL))

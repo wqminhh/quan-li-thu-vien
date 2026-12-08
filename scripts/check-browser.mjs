@@ -244,6 +244,93 @@ try {
   await staff.click('#booking-' + late.id + ' [data-action="cancel-no-show"]');
   await staff.evaluate('document.querySelector(".modal form").requestSubmit()');
   await staff.until('document.querySelector("#booking-' + late.id + '")?.textContent.includes("Quá hạn check-in") && !document.querySelector("[data-action=cancel-no-show]")', 'hủy chỗ quá hạn');
+
+  async function loginReader(page, password) {
+    await page.click('#account');
+    await page.evaluate(`(() => {
+      const form = document.querySelector('.auth-form');
+      form.elements.email.value = 'ban_doc@st.vju.ac.vn';
+      form.elements.password.value = ${JSON.stringify(password)};
+      form.requestSubmit();
+    })()`);
+    await page.until('!document.querySelector("dialog").open && document.querySelector("#register").hidden',
+      'đăng nhập sinh viên');
+  }
+  const secondSession = await tab(1024, 850, false);
+  await loginReader(secondSession, '01234567890');
+  await mobile.click('nav [data-page="cho-cua-toi"]');
+  const visibleBooking = 'document.querySelector("#records")?.textContent.includes("T1-A03")';
+  await mobile.until(visibleBooking, 'lịch cá nhân trước khi mất phiên');
+  await mobile.evaluate(`(() => {
+    const original = window.fetch;
+    window.fetch = async (url, ...options) => {
+      const result = await original(url, ...options);
+      if (String(url) !== '/api/bookings?mine=1' || !result.ok || window.releaseBookingResponse) return result;
+      return new Promise(resolve => { window.releaseBookingResponse = () => resolve(result); });
+    };
+  })()`);
+  await secondSession.click('#account');
+  await secondSession.evaluate(`(() => {
+    const form = document.querySelector('#profile-form');
+    form.elements.name.value = 'Hà An';
+    form.requestSubmit();
+  })()`);
+  await secondSession.until('!document.querySelector("dialog").open', 'lưu hồ sơ để đồng bộ');
+  await mobile.until('typeof window.releaseBookingResponse === "function"', 'giữ phản hồi lịch cũ trong mạng');
+  await mobile.click('#account');
+  assert.ok(await mobile.evaluate('!!document.querySelector("#profile-form")'));
+  await secondSession.click('#account');
+  await secondSession.click('#edit-password');
+  await secondSession.evaluate(`(() => {
+    const form = document.querySelector('.auth-form');
+    form.elements.currentPassword.value = '01234567890';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '11234567890';
+    form.requestSubmit();
+  })()`);
+  await secondSession.until('!!document.querySelector("#logout")', 'đổi mật khẩu ở phiên B');
+  await mobile.until('!!document.querySelector("#own-login") && !document.querySelector("dialog").open', 'ẩn hồ sơ và yêu cầu đăng nhập ở phiên A');
+  await mobile.evaluate('window.releaseBookingResponse()');
+  await wait(150);
+  assert.equal(await mobile.evaluate('document.querySelector("#records") === null && document.querySelector("#dialog-content").textContent === ""'), true);
+  await loginReader(mobile, '11234567890');
+  await mobile.until(visibleBooking, 'đăng nhập lại tải đúng lịch');
+
+  await mobile.evaluate(`(() => {
+    const original = window.fetch;
+    const pending = [];
+    window.fetch = (url, ...options) => String(url) === '/api/catalog'
+      ? new Promise(resolve => pending.push(() => resolve(original(url, ...options)))) : original(url, ...options);
+    window.resumeCatalog = () => {
+      window.fetch = original;
+      pending.forEach(resume => resume());
+    };
+  })()`);
+  await secondSession.click('#edit-password');
+  await secondSession.evaluate(`(() => {
+    const form = document.querySelector('.auth-form');
+    form.elements.currentPassword.value = '11234567890';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '21234567890';
+    form.requestSubmit();
+  })()`);
+  await secondSession.until('!!document.querySelector("#logout")', 'thu hồi phiên để thử phản hồi 401 trực tiếp');
+  await mobile.click('#account');
+  await mobile.evaluate('document.querySelector("#profile-form").requestSubmit()');
+  await mobile.until('!!document.querySelector("#own-login") && !document.querySelector("dialog").open', 'xóa hồ sơ sau phản hồi 401');
+  await mobile.evaluate('window.resumeCatalog()');
+
+  const admin = await tab(1024, 850, false);
+  await login(admin, 'admin');
+  await admin.click('nav [data-page="quan-tri"]');
+  await admin.until('!!document.querySelector("[data-card=rules] summary")', 'trang cấu hình quản trị');
+  await admin.click('[data-card="rules"] summary');
+  await admin.evaluate(`(() => {
+    const form = document.querySelector('form[data-type="rules"]');
+    form.elements.grace_minutes.value = form.elements.min_minutes.value;
+    form.requestSubmit();
+  })()`);
+  await admin.until('!document.querySelector("#checkin-rule-error").hidden', 'giao diện từ chối hạn bằng thời lượng tối thiểu');
+  assert.equal(library.catalog().rules.grace_minutes, 15);
+
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
@@ -251,6 +338,7 @@ try {
   console.log('Sơ đồ phòng có 33 ghế, quầy thủ thư, cửa và ba kệ. Cuộn sơ đồ và chọn ghế trên điện thoại đều đạt.');
   console.log('Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.');
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
+  console.log('Hai phiên trình duyệt: phiên bị thu hồi xóa lịch và hộp thoại, bỏ phản hồi cũ và tải lại đúng lịch sau đăng nhập.');
 } finally {
   socket?.close();
   chrome.kill();

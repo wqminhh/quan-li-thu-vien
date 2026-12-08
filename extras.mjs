@@ -6,7 +6,7 @@ const formatter = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh
 const busy = "status IN ('reserved','active','blocked')";
 
 export function addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
-  enforceSlot, opening, settings, floorId, liveSeat }) {
+  enforceSlot, opening, checkinDeadline, floorId, liveSeat }) {
   function notify(user, key, title, detail) {
     if (!user) return;
     const result = run('INSERT OR IGNORE INTO notifications(user_id,event_key,title,detail,created) VALUES(?,?,?,?,?)',
@@ -31,12 +31,11 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
   }
 
   function alertOverdue(now) {
-    const deadline = now - settings().grace_minutes * minute;
     const alerts = all(`SELECT b.id,b.seat_id,b.starts,u.id AS recipient FROM bookings b
-      CROSS JOIN users u WHERE b.kind='online' AND b.status='reserved' AND b.starts<=? AND b.ends>?
+      CROSS JOIN users u WHERE b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?
       AND u.enabled=1 AND u.role IN ('staff','admin')
       AND NOT EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered')
-      AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=u.id AND n.event_key='dispatch-overdue-' || b.id)`, deadline, now);
+      AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.user_id=u.id AND n.event_key='dispatch-overdue-' || b.id)`, now, now);
     for (const booking of alerts) {
       notify(booking.recipient, 'dispatch-overdue-' + booking.id, 'Lượt đặt quá hạn check-in',
         booking.seat_id + ' · ' + formatter.format(booking.starts) + ' · Mở lượt đặt để xử lý hủy chỗ.');
@@ -68,8 +67,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
           AND NOT EXISTS (SELECT 1 FROM bookings WHERE seat_id=s.id AND ${busy} AND starts<? AND ends>?)
           ORDER BY y,x LIMIT 1`, item.zone_id, item.ends, item.starts);
         if (!seat) continue;
-        const id = run(`INSERT INTO bookings(seat_id,user_id,kind,status,starts,ends,created)
-          VALUES(?,?,'online','reserved',?,?,?)`, seat.id, item.user_id, item.starts, item.ends, now).lastInsertRowid;
+        const id = run(`INSERT INTO bookings(seat_id,user_id,kind,status,starts,ends,created,checkin_deadline)
+          VALUES(?,?,'online','reserved',?,?,?,?)`, seat.id, item.user_id, item.starts, item.ends, now, checkinDeadline(item.starts)).lastInsertRowid;
         const hold = Math.min(item.starts, now + 5 * minute);
         run("UPDATE waitlist SET state='offered',booking_id=?,hold_until=? WHERE id=?", id, hold, item.id);
         notify(item.user_id, 'wait-offer-' + item.id, 'Có chỗ từ danh sách chờ',
@@ -93,15 +92,16 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
 
   function personal(user) {
     requireValue(user, 'Đăng nhập để xem thông tin cá nhân.', 401);
+    const now = clock();
     return {
       favorites: all(`SELECT f.seat_id,s.zone_id,z.floor_id FROM favorites f JOIN seats s ON s.id=f.seat_id
         JOIN zones z ON z.id=s.zone_id WHERE f.user_id=? AND s.published=1 AND z.floor_id=? ORDER BY f.seat_id`, user.id, floorId()),
       notifications: all(`SELECT n.id,n.title,n.detail,n.created,n.seen,
-        CASE WHEN b.status='reserved' THEN b.id END AS booking_id,
-        CASE WHEN b.status='reserved' THEN b.starts END AS booking_starts
+        b.id AS booking_id,b.starts AS booking_starts
         FROM notifications n LEFT JOIN bookings b ON ?=1 AND n.event_key LIKE 'dispatch-overdue-%'
         AND b.id=CAST(substr(n.event_key,length('dispatch-overdue-')+1) AS INTEGER)
-        WHERE n.user_id=? ORDER BY n.id DESC LIMIT 60`, Number(staff(user)), user.id),
+        AND b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?
+        WHERE n.user_id=? ORDER BY n.id DESC LIMIT 60`, Number(staff(user)), now, now, user.id),
       unread: get('SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND seen IS NULL', user.id).count,
       waitlist: all(`SELECT w.id,w.starts,w.ends,w.state,w.hold_until,z.name,b.seat_id FROM waitlist w
         JOIN zones z ON z.id=w.zone_id LEFT JOIN bookings b ON b.id=w.booking_id

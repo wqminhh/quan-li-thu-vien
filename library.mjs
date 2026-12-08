@@ -59,6 +59,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const settings = () => get('SELECT * FROM rules WHERE id=1');
+  const checkinDeadline = starts => starts + settings().grace_minutes * minute;
   const change = () => run('UPDATE revision SET value=value+1 WHERE id=1');
   const floorId = () => get('SELECT MIN(id) AS id FROM floors').id;
   const liveSeat = id => get(`SELECT s.* FROM seats s JOIN zones z ON z.id=s.zone_id
@@ -88,7 +89,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
-    enforceSlot, opening, settings, floorId, liveSeat });
+    enforceSlot, opening, checkinDeadline, floorId, liveSeat });
 
   // Early demo databases required a photo for every published seat. Keep their
   // seat IDs and dependent records while allowing the sample layout without photos.
@@ -166,6 +167,17 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   transaction(() => {
+    if (!all('PRAGMA table_info(bookings)').some(column => column.name === 'checkin_deadline')) {
+      db.exec('ALTER TABLE bookings ADD COLUMN checkin_deadline INTEGER');
+    }
+    // Older bookings have no record of the grace period in force when booked.
+    // Keep existing alerts actionable and leave at least a minute for staff on short bookings.
+    const { grace_minutes: grace, min_minutes: minimum } = settings();
+    run(`UPDATE bookings AS b SET checkin_deadline=MAX(b.starts, MIN(b.ends-60000, b.starts+?,
+      COALESCE((SELECT MIN(n.created) FROM notifications n WHERE n.event_key='dispatch-overdue-' || b.id), b.ends)))
+      WHERE b.kind='online' AND b.checkin_deadline IS NULL`,
+    grace * minute);
+    if (grace >= minimum) run('UPDATE rules SET grace_minutes=? WHERE id=1', minimum - 1);
     const firstSetup = floorId() === null;
     if (firstSetup) run("INSERT INTO floors VALUES(1,'Tầng 1')");
     installRoomLayout(firstSetup);
@@ -379,8 +391,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     try {
       return transaction(() => {
         sweep(now);
-        const id = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created) VALUES(?,?,?,?,?,?,?,?)',
-          seat.id, userId, guest, kind, status, start, end, now).lastInsertRowid;
+        const id = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created,checkin_deadline) VALUES(?,?,?,?,?,?,?,?,?)',
+          seat.id, userId, guest, kind, status, start, end, now, kind === 'online' ? checkinDeadline(start) : null).lastInsertRowid;
         const result = get('SELECT * FROM bookings WHERE id=?', id);
         if (room && kind !== 'block') run('INSERT INTO room_groups VALUES(?,?)', id, body.members);
         if (kind === 'walkin') run('INSERT INTO visits VALUES(?,?)', id, now);
@@ -407,7 +419,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       requireValue(before && (staff(actor) || before.user_id === actor.id), 'Không tìm thấy lượt đặt.', 404);
       const { action } = body;
       const { status, kind, starts, ends } = before;
-      const overdue = status === 'reserved' && kind === 'online' && now >= starts + settings().grace_minutes * minute;
+      const overdue = status === 'reserved' && before.checkin_deadline !== null && now >= before.checkin_deadline;
       const approved = Boolean(get('SELECT 1 FROM booking_approvals WHERE booking_id=?', id));
       const hold = get("SELECT id FROM waitlist WHERE booking_id=? AND state='offered'", id);
       requireValue(!hold || (staff(actor) && action === 'cancel'), 'Xác nhận hoặc hủy chỗ giữ từ danh sách chờ trước.', 409);
@@ -469,8 +481,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
             // Clip the original row and create the replacement within the same write transaction.
             // If the replacement conflicts, rollback restores the original booking and seat.
             run("UPDATE bookings SET status='released',ends=? WHERE id=?", now, id);
-            const replacement = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created,first_start) VALUES(?,?,?,?,?,?,?,?,?)',
-              target.id, before.user_id, before.guest, kind, status, now, ends, before.created, before.first_start ?? starts).lastInsertRowid;
+            const replacement = run(`INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created,first_start,checkin_deadline)
+              VALUES(?,?,?,?,?,?,?,?,?,?)`, target.id, before.user_id, before.guest, kind, status, now, ends, before.created,
+            before.first_start ?? starts, before.checkin_deadline).lastInsertRowid;
             const moved = get('SELECT * FROM bookings WHERE id=?', replacement);
             run('INSERT INTO visits VALUES(?,?)', replacement, now);
             if (group) run('INSERT INTO room_groups VALUES(?,?)', replacement, group.members);
@@ -504,6 +517,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           requireValue(integer(advance, 0, 90) && integer(step, 5, 120) && 1_440 % step === 0
             && integer(min, step, 720) && integer(max, min, 720) && min % step === 0 && max % step === 0
             && integer(grace, 1, 120) && integer(guests, 0, 1), 'Quy định đặt chỗ không hợp lệ.');
+          requireValue(grace < min, 'Hạn check-in phải ngắn hơn thời lượng đặt tối thiểu.');
           run('UPDATE rules SET advance_days=?,min_minutes=?,max_minutes=?,step_minutes=?,grace_minutes=?,guests=? WHERE id=1', ...values);
           break;
         }
@@ -633,15 +647,15 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
 
   function history(actor, date, mine) {
     requireValue(actor, 'Đăng nhập để xem lịch.', 401);
-    const deadline = clock() - settings().grace_minutes * minute;
+    const now = clock();
     const decisions = `EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied,
       EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved,
-      (b.kind='online' AND b.status='reserved' AND b.starts<=?) AS overdue`;
+      COALESCE(b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?, 0) AS overdue`;
     if (mine) {
       return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${decisions} FROM bookings b JOIN seats s ON s.id=b.seat_id
         JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
-        ORDER BY starts DESC LIMIT 150`, deadline, actor.id);
+        ORDER BY starts DESC LIMIT 150`, now, now, actor.id);
     }
     requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
@@ -650,7 +664,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       FROM bookings b JOIN seats s ON s.id=b.seat_id
       JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id
       LEFT JOIN room_groups g ON g.booking_id=b.id
-      WHERE b.starts<? AND b.ends>? ORDER BY starts`, deadline, dayStart(date) + day, dayStart(date));
+      WHERE b.starts<? AND b.ends>? ORDER BY starts`, now, now, dayStart(date) + day, dayStart(date));
   }
 
   function adminData(actor) {

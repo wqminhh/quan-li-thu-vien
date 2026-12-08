@@ -42,8 +42,10 @@ const state = { catalog: null, zone: 0, seat: null, seats: [], last: null, page:
   walking: false, loading: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
 let toastTimer;
 let refreshTimer;
+let sessionVersion = 0;
 
 async function api(path, method = 'GET', data) {
+  const version = sessionVersion;
   const options = { method };
   if (data instanceof File) {
     options.headers = { 'Content-Type': data.type };
@@ -53,11 +55,16 @@ async function api(path, method = 'GET', data) {
     options.body = JSON.stringify(data || {});
   }
   const response = await fetch(path, options);
+  const result = await response.json().catch(error => {
+    if (response.ok) throw error;
+    return {};
+  });
+  if (version !== sessionVersion) throw new DOMException('Phiên đăng nhập đã thay đổi.', 'AbortError');
   if (!response.ok) {
-    const details = await response.json().catch(() => ({}));
-    throw Object.assign(new Error(details.error || 'Không kết nối được với máy chủ.'), details, { status: response.status });
+    if (response.status === 401 && state.catalog?.viewer && !['/api/login','/api/register'].includes(path)) expireSession();
+    throw Object.assign(new Error(result.error || 'Không kết nối được với máy chủ.'), result, { status: response.status });
   }
-  return response.json();
+  return result;
 }
 
 function toast(message, error = false) {
@@ -150,6 +157,7 @@ function signIn(after, mode = 'login', email = '') {
   async function finish(activeForm) {
     const resume = modal.open && activeForm.isConnected;
     if (resume) modal.close();
+    sessionVersion++;
     await loadCatalog();
     await route();
     toast(signup ? 'Đã tạo tài khoản sinh viên.' : 'Đã đăng nhập.');
@@ -205,9 +213,8 @@ function showProfile(user, draftName = user.name) {
     button.disabled = true;
     try {
       await api('/api/logout', 'POST');
-      modal.close();
+      expireSession();
       await loadCatalog();
-      route();
     } catch (error) {
       toast(error.message, true);
     } finally {
@@ -281,14 +288,42 @@ function renderAccount(user) {
   $('#account').title = user ? 'Thông tin cá nhân' : 'Đăng nhập';
 }
 
+function renderSessionControls() {
+  const { viewer, registration } = state.catalog;
+  $('[data-page="dieu-phoi"]').hidden = !viewer || viewer.role === 'student';
+  $('[data-page="quan-tri"]').hidden = !viewer || viewer.role === 'student';
+  renderAccount(viewer);
+  $('#notifications').hidden = !viewer;
+  $('#register').hidden = Boolean(viewer) || !registration?.enabled;
+}
+
+function clearPrivateView() {
+  sessionVersion++;
+  state.favoriteIds.clear();
+  $('#unread-count').hidden = true;
+  $('#unread-count').textContent = '';
+  $('#notifications').setAttribute('aria-label', 'Thông báo');
+  $('#walk-code').value = '';
+  $('#walk-guest').value = '';
+  $('#student-result').textContent = '';
+  $('#toast').hidden = true;
+  $('#toast').textContent = '';
+  if (modal.open) modal.close();
+  $('#dialog-content').replaceChildren();
+  route();
+}
+
+function expireSession() {
+  state.catalog.viewer = null;
+  renderSessionControls();
+  clearPrivateView();
+}
+
 async function loadCatalog() {
   const catalog = await api('/api/catalog');
+  const previousViewer = state.catalog?.viewer;
   state.catalog = catalog;
-  $('[data-page="dieu-phoi"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
-  $('[data-page="quan-tri"]').hidden = !catalog.viewer || catalog.viewer.role === 'student';
-  renderAccount(catalog.viewer);
-  $('#notifications').hidden = !catalog.viewer;
-  $('#register').hidden = Boolean(catalog.viewer) || !catalog.registration?.enabled;
+  renderSessionControls();
   const today = zoneDate(catalog.now);
   const hours = opening(today);
   $('#sidebar-hours').textContent = hours ? clockLabel(hours.opens) + ' – ' + clockLabel(hours.closes) + ' hôm nay' : 'Hôm nay thư viện đóng cửa';
@@ -314,6 +349,7 @@ async function loadCatalog() {
   }
   populateTime();
   populateAreas();
+  if (previousViewer && (catalog.viewer?.id !== previousViewer.id || catalog.viewer.role !== previousViewer.role)) clearPrivateView();
 }
 
 function populateAreas() {
@@ -719,8 +755,9 @@ async function refreshPersonal(redraw = false) {
     if (state.page === 'dat-cho' && (redraw || previous.size !== state.favoriteIds.size
       || [...previous].some(id => !state.favoriteIds.has(id)))) renderMap();
   } catch (error) {
+    if (request !== state.personalRequest) return;
     const list = $('#notification-list');
-    if (request === state.personalRequest && list && modal.open) list.textContent = error.message;
+    if (list && modal.open) list.textContent = error.message;
     if ($('#personal') && state.page === 'cho-cua-toi') $('#personal').textContent = error.message;
   }
 }
@@ -828,8 +865,8 @@ function queueRefresh() {
       await loadCatalog();
       if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || state.catalog.viewer.role === 'student'))) route();
       await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal()]);
-    } catch {
-      connection(false);
+    } catch (error) {
+      if (error.name !== 'AbortError') connection(false);
     }
   }, 120);
 }
@@ -896,4 +933,4 @@ const stream = new EventSource('/api/events');
 stream.onopen = () => { connection(true); queueRefresh(); };
 stream.onerror = () => connection(false);
 stream.addEventListener('change', queueRefresh);
-setInterval(() => { if (state.walking || state.page === 'dieu-phoi' || state.page === 'cho-cua-toi') queueRefresh(); }, 30_000);
+setInterval(() => { if (state.catalog?.viewer) queueRefresh(); }, 30_000);

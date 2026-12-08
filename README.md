@@ -51,6 +51,10 @@ Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.v
 - **Thông báo** nút hình chuông ở đầu trang hiển thị số tin chưa đọc. Nhân viên nhận tin khi có lượt đặt chờ duyệt. Sinh viên nhận kết quả duyệt hoặc từ chối và lời nhắc trước giờ đặt.
 - **Xếp chỗ trực tiếp** thủ thư mở **Điều phối → Xếp chỗ trực tiếp**, chọn thời lượng, tra cứu sinh viên bằng mã hoặc tạo lượt khách nếu đã bật tùy chọn. Lịch sử dụng hỗ trợ gia hạn, chuyển chỗ và trả sớm. Thao tác chuyển chỗ được lưu cùng lúc trong một giao dịch. Nếu chỗ mới bận, lượt cũ được giữ nguyên.
 - **Quản trị viên** mở **Quản trị** để thiết lập khu vực, tài khoản, giờ mở cửa, ngày nghỉ và giới hạn đặt chỗ. Mặc định mở 08:00–21:00 từ thứ hai đến thứ sáu và 08:00–18:00 cuối tuần. Mỗi lượt mặc định từ 30 phút đến 4 giờ, theo bước 30 phút, đặt trước tối đa 7 ngày. Hạn check-in mặc định là 15 phút sau giờ bắt đầu. Thay đổi giờ mở cửa áp dụng khi kiểm tra các yêu cầu tiếp theo.
+
+Hạn check-in phải ngắn hơn thời lượng đặt tối thiểu. Hệ thống lưu hạn khi sinh viên đặt chỗ hoặc khi danh sách chờ được cấp chỗ. Đổi cấu hình chỉ thay đổi hạn của các lượt được cấp chỗ sau đó.
+
+Khi nâng cấp SQLite, hệ thống điền hạn còn thiếu theo cấu hình đang lưu, tối đa đến một phút trước khi khung đặt kết thúc và sớm nhất là giờ bắt đầu. Nếu đã có cảnh báo, hạn cách tối đa đến thời điểm cảnh báo đầu tiên để giữ quyền hủy lượt đang chờ. Nếu cấu hình cũ có hạn bằng hoặc vượt thời lượng tối thiểu, máy chủ giảm hạn cho lượt mới xuống thấp hơn thời lượng tối thiểu một phút.
 - **Ảnh thật** vào **Quản trị → Chỗ ngồi và ảnh**, chọn mã chỗ, tải ảnh và kiểm tra cột, hàng. Chỗ mới cần tải ảnh trước khi bật **Đưa vào phục vụ**. Ảnh chấp nhận JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tổng quan cập nhật tại **Khu vực và ảnh**.
 - **Phòng nhóm** được tạo trong **Chỗ ngồi và ảnh** bằng cách chọn khu học nhóm và đặt sức chứa từ 2 đến 50. Khi đặt phòng cần nhập số người.
 - **Mã QR tại chỗ** dẫn đến hướng dẫn nhận chỗ tại quầy. Trước khi in, đặt `PUBLIC_ORIGIN` thành địa chỉ web mà điện thoại truy cập được.

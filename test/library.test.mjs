@@ -264,7 +264,7 @@ test('ràng buộc cơ sở dữ liệu chặn chèn và sửa xung đột từ 
 
 test('danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quyền xác nhận', async t => {
   const app = await fixture(t);
-  const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
+  const [one, two, staff, admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
   const personal = (cookie, action, body) => app.api('/personal/' + action, { method: 'POST', cookie, body });
   for (let index = 2; index <= 11; index++) {
     const seat_id = 'T1-A' + String(index).padStart(2, '0');
@@ -282,8 +282,12 @@ test('danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quy�
   assert.equal(offer.seat_id, 'T1-A01');
   assert.ok(notifications.some(item => item.title === 'Có chỗ từ danh sách chờ'));
   assert.equal((await personal(one, 'confirm-wait', { id: offer.id })).status, 404);
+  const rules = app.library.catalog().rules;
+  assert.equal((await app.admin(admin, 'rules', { ...rules, grace_minutes: 20 })).status, 200);
   assert.equal((await personal(two, 'confirm-wait', { id: offer.id })).status, 200);
-  assert.equal((await app.api('/bookings?mine=1', { cookie: two })).body[0].seat_id, offer.seat_id);
+  const accepted = (await app.api('/bookings?mine=1', { cookie: two })).body[0];
+  assert.equal(accepted.seat_id, offer.seat_id);
+  assert.equal(accepted.checkin_deadline, time('09:15'));
   assert.equal((await personal(two, 'favorite', { seat_id: 'T1-A04' })).status, 200);
   assert.equal((await app.api('/personal', { cookie: two })).body.favorites[0].seat_id, 'T1-A04');
 });
@@ -332,6 +336,16 @@ test('thủ thư và quản trị viên xem người đặt và duyệt hoặc t
   assert.equal(expired.status, 'reserved');
   assert.equal(expired.overdue, 1);
   assert.equal((await app.availability(defaults.seat_id, time('09:30'), end)).status, 'reserved');
+  const rules = app.library.catalog().rules;
+  for (const grace_minutes of [30, 45]) {
+    const result = await app.admin(admin, 'rules', { ...rules, grace_minutes });
+    assert.equal(result.status, 400);
+    assert.match(result.body.error, /ngắn hơn thời lượng đặt tối thiểu/);
+  }
+  assert.equal((await app.admin(admin, 'rules', { ...rules, grace_minutes: 25 })).status, 200);
+  app.library.sweep();
+  app.library.sweep();
+  assert.equal((await agenda(staff)).body.find(item => item.id === booking.id).overdue, 1);
   for (const cookie of [staff, admin]) {
     const { notifications } = (await app.api('/personal', { cookie })).body;
     const alerts = notifications.filter(item => item.title === 'Lượt đặt quá hạn check-in');
@@ -342,6 +356,8 @@ test('thủ thư và quản trị viên xem người đặt và duyệt hoặc t
   assert.equal((await app.edit(student, booking.id, { action: 'cancel-no-show' })).status, 403);
   assert.equal((await app.edit(admin, booking.id, { action: 'checkin' })).status, 409);
   assert.equal((await app.edit(admin, booking.id, { action: 'cancel-no-show' })).body.status, 'expired');
+  const handled = (await app.api('/personal', { cookie: staff })).body.notifications.find(item => item.title === 'Lượt đặt quá hạn check-in');
+  assert.equal(handled.booking_id, null);
   assert.equal((await app.availability(defaults.seat_id, time('09:30'), end)).status, 'free');
   const cancelled = (await app.api('/personal', { cookie: student })).body.notifications;
   assert.ok(cancelled.some(item => item.title === 'Đã hủy chỗ do quá hạn check-in'));
@@ -350,9 +366,42 @@ test('thủ thư và quản trị viên xem người đặt và duyệt hoặc t
   assert.equal(report.reduce((sum, row) => sum + row.used_minutes, 0), 0);
   const fallback = await app.book(student, { ...defaults, starts: end, ends: time('11:00') });
   assert.equal(fallback.status, 201);
+  assert.equal(fallback.body.checkin_deadline, time('10:25'));
+  app.at('10:24');
+  assert.equal((await agenda(staff)).body.find(item => item.id === fallback.body.id).overdue, 0);
+  app.at('10:25');
+  app.library.sweep();
+  assert.equal((await agenda(staff)).body.find(item => item.id === fallback.body.id).overdue, 1);
   app.at('11:00');
   app.library.sweep();
   assert.equal((await agenda(staff)).body.find(item => item.id === fallback.body.id).status, 'expired');
+});
+
+test('migration giữ cảnh báo cũ còn xử lý được và giới hạn hạn của lượt ngắn', async t => {
+  const app = await fixture(t, { disk: true });
+  const [student, staffCookie] = await Promise.all(['sinhvien', 'thuthu'].map(app.login));
+  const old = (await app.book(student)).body;
+  const short = (await app.book(student, { ...defaults, starts: end, ends: time('10:30') })).body;
+  app.at('09:16');
+  app.library.sweep();
+  const db = app.library.db;
+  const staff = app.library.viewer(staffCookie.split('=')[1]);
+  db.exec('ALTER TABLE bookings DROP COLUMN checkin_deadline');
+  db.exec('UPDATE rules SET grace_minutes=45');
+  const reopened = openLibrary(app.path, { clock: () => time('09:17') });
+  try {
+    const lookup = id => reopened.history(staff, '2026-12-07', false).find(item => item.id === id);
+    assert.equal(lookup(old.id).checkin_deadline, time('09:16'));
+    assert.equal(lookup(old.id).overdue, 1);
+    assert.equal(lookup(short.id).checkin_deadline, time('10:29'));
+    assert.equal(reopened.catalog().rules.grace_minutes, 29);
+    const alert = reopened.extras.personal(staff).notifications.find(item => item.title === 'Lượt đặt quá hạn check-in');
+    assert.equal(alert.booking_id, old.id);
+    assert.equal(reopened.editBooking(staff, old.id, { action: 'cancel-no-show' }).status, 'expired');
+    assert.deepEqual(reopened.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    reopened.db.close();
+  }
 });
 
 test('dữ liệu cũ chuyển lượt duyệt quá sớm còn hiệu lực về chờ có mặt', async t => {
