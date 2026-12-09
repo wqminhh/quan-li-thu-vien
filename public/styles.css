@@ -149,6 +149,7 @@ dialog::backdrop{background:#142d2496}
 .modal h2{font-size:21px}
 .modal-close{display:grid;place-items:center;background:var(--soft);border:0;border-radius:7px;width:41px;height:41px}
 .modal form{display:grid;gap:11px}
+.modal textarea{width:100%;min-height:72px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;resize:vertical}
 .modal .error{color:#963b2f;font-size:13px}
 .demo-logins{display:flex;gap:7px;flex-wrap:wrap}
 .modal .auth-form{gap:8px}

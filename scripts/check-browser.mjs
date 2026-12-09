@@ -394,6 +394,51 @@ try {
   await selectReport('2026-12-10','2026-12-10');
   await admin.until('document.querySelector(".peak-chart")?.textContent.includes("Không có giờ mở cửa hoặc công suất")', 'trạng thái báo cáo trống');
 
+  const roomStart = Date.parse('2026-12-09T12:00:00+07:00');
+  const roomEnd = Date.parse('2026-12-09T13:00:00+07:00');
+  for (const [id,x,capacity] of [['T1-P01',0,6],['T1-P02',1,8]]) {
+    library.db.prepare('INSERT INTO seats VALUES(?,2,?,3,0,0,0,NULL,1)').run(id,x);
+    library.db.prepare('INSERT INTO rooms VALUES(?,?,1,0)').run(id,capacity);
+  }
+  library.booking(studentFixture,{ seat_id:'T1-P01',starts:roomStart,ends:roomEnd,members:4 });
+  await secondSession.click('.modal-close');
+  await secondSession.click('nav [data-page="dat-cho"]');
+  await secondSession.until(`[...document.querySelector('#start').options].some(option => Number(option.value) === ${roomStart})`, 'lịch phòng nhóm');
+  await secondSession.evaluate(`(() => {
+    const start = document.querySelector('#start');
+    start.value = '${roomStart}';
+    start.dispatchEvent(new Event('change'));
+  })()`);
+  await secondSession.until('document.querySelector("#map-period").textContent.includes("12:00 – 13:00")', 'khung phòng có người đặt');
+  await secondSession.click('[data-seat="T1-P01"]');
+  await secondSession.click('#wait-room');
+  await secondSession.evaluate('document.querySelector(".modal form").requestSubmit()');
+  await secondSession.until('!document.querySelector("dialog").open', 'đã vào hàng chờ phòng');
+  await secondSession.click('nav [data-page="cho-cua-toi"]');
+  await secondSession.until('document.querySelector("#personal")?.textContent.includes("T1-P01")', 'lượt chờ phòng hiển thị');
+  now = roomStart + 15 * 60_000;
+  await secondSession.until('!!document.querySelector("[data-personal=confirm-wait]")', 'tự mời sau khi phòng quá hạn');
+  assert.match(await secondSession.evaluate('document.querySelector("#personal").textContent'), /12:30 – 13:00/);
+  await secondSession.click('[data-personal="confirm-wait"]');
+  await secondSession.until('document.querySelector("#records")?.textContent.includes("T1-P01")', 'nhận khung giờ còn lại');
+
+  await admin.until('!!document.querySelector("[data-seat=T1-P01]")', 'phòng nhóm trên sơ đồ điều phối');
+  await admin.click('[data-seat="T1-P01"]');
+  await admin.click('#block-seat');
+  await admin.evaluate(`(() => {
+    const form = document.querySelector('.modal form');
+    form.elements.start.value = '2026-12-09T12:30';
+    form.elements.end.value = '2026-12-09T13:00';
+    form.elements.reason.value = 'Máy lạnh cần kiểm tra';
+    form.requestSubmit();
+  })()`);
+  await admin.until('!!document.querySelector("#maintenance-plan option[value=T1-P02]")', 'phòng thay thế đủ sức chứa');
+  await admin.evaluate('document.querySelector("#maintenance-plan select").value = "T1-P02"');
+  await admin.screenshot('room-maintenance.png');
+  await admin.click('#maintenance-plan [type=submit]');
+  await secondSession.until('document.querySelector("#records")?.textContent.includes("T1-P02")', 'sinh viên thấy phòng mới qua SSE');
+  await admin.until('document.querySelector("#records")?.textContent.includes("Bảo trì · Máy lạnh cần kiểm tra")', 'lịch hiện lý do bảo trì');
+
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
@@ -403,6 +448,7 @@ try {
   console.log('Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.');
   console.log('Hai phiên trình duyệt: phiên bị thu hồi xóa lịch và hộp thoại, bỏ phản hồi cũ và tải lại đúng lịch sau đăng nhập.');
   console.log('Biểu đồ Phòng 501: cao điểm 09:00–10:00 (2,3%), Dãy A 4,8%, Dãy B 1,1%; đối chiếu đúng số phút trong CSV.');
+  console.log('Phòng nhóm: hết hạn 12:15, mời nhận 12:30–13:00, xem trước bảo trì và chuyển phòng qua SSE đều đạt.');
 } finally {
   socket?.close();
   chrome.kill();

@@ -206,6 +206,13 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         broadcast();
         return json(result, 201);
       }
+      if (pathname === '/api/room-maintenance' && method === 'POST') {
+        const body = await readJson(request);
+        const result = library.roomMaintenance(viewer, body);
+        if (!body.preview) library.extras.waiting();
+        broadcast();
+        return json(result);
+      }
       const booking = /^\/api\/bookings\/(\d+)$/.exec(pathname);
       if (booking && method === 'PATCH') {
         const result = library.editBooking(viewer, Number(booking[1]), await readJson(request));

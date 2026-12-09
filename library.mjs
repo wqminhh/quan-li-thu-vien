@@ -89,7 +89,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   const extras = addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
-    enforceSlot, opening, checkinDeadline, floorId, liveSeat });
+    enforceSlot, opening, settings, enforceRoomLimit, checkinDeadline, floorId, liveSeat });
 
   // Early demo databases required a photo for every published seat. Keep their
   // seat IDs and dependent records while allowing the sample layout without photos.
@@ -158,6 +158,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       for (const table of ['bookings', 'favorites', 'issues', 'rooms', 'seat_qr']) {
         run(`UPDATE ${table} SET seat_id=? WHERE seat_id=?`, to, from);
       }
+      run('UPDATE waitlist SET room_id=? WHERE room_id=?', to, from);
       run('UPDATE notifications SET detail=? || substr(detail, ?) WHERE detail LIKE ?',
         to, from.length + 1, from + ' · %');
     }
@@ -169,6 +170,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   transaction(() => {
     if (!all('PRAGMA table_info(bookings)').some(column => column.name === 'checkin_deadline')) {
       db.exec('ALTER TABLE bookings ADD COLUMN checkin_deadline INTEGER');
+    }
+    if (!all('PRAGMA table_info(waitlist)').some(column => column.name === 'room_id')) {
+      db.exec('ALTER TABLE waitlist ADD COLUMN room_id TEXT REFERENCES seats(id); ALTER TABLE waitlist ADD COLUMN members INTEGER');
     }
     // Older bookings have no record of the grace period in force when booked.
     // Keep existing alerts actionable and leave at least a minute for staff on short bookings.
@@ -267,10 +271,18 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   function sweep(now = clock()) {
-    run(`UPDATE bookings SET status=CASE status WHEN 'reserved' THEN 'expired' ELSE 'completed' END
-       WHERE status IN ('reserved','active','blocked') AND ends<=?`, now);
-    extras.alertOverdue(now);
-    run('DELETE FROM sessions WHERE expires<=?', now);
+    transaction(() => {
+      const missedRooms = all(`UPDATE bookings SET status='expired'
+        WHERE status='reserved' AND checkin_deadline<=?
+        AND EXISTS(SELECT 1 FROM room_groups g WHERE g.booking_id=bookings.id)
+        AND NOT EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=bookings.id AND w.state<>'accepted')
+        RETURNING id,user_id,seat_id,starts`, now);
+      for (const room of missedRooms) extras.bookingNotice(room, 'room-no-show');
+      run(`UPDATE bookings SET status=CASE status WHEN 'reserved' THEN 'expired' ELSE 'completed' END
+         WHERE status IN ('reserved','active','blocked') AND ends<=?`, now);
+      extras.alertOverdue(now);
+      run('DELETE FROM sessions WHERE expires<=?', now);
+    });
   }
 
   function opening(date) {
@@ -301,6 +313,16 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
         'Ngày đặt vượt quá số ngày đặt trước.');
     }
     requireValue(insideHours(start, end), 'Khung giờ nằm ngoài giờ mở cửa hoặc rơi vào ngày nghỉ.');
+  }
+
+  function enforceRoomLimit(userId, starts, ends, now, excluding = 0) {
+    const midnight = dayStart(zoneDate(starts));
+    requireValue(midnight <= dayStart(zoneDate(now)) + 7 * day, 'Phòng nhóm chỉ nhận đặt trước tối đa 7 ngày.');
+    const { used } = get(`SELECT COALESCE(SUM(b.ends-b.starts),0) AS used FROM bookings b
+      JOIN room_groups g ON g.booking_id=b.id
+      WHERE b.user_id=? AND b.id<>? AND b.kind='online' AND b.starts>=? AND b.starts<?
+      AND b.status IN ('reserved','active','completed','released')`, userId, excluding, midnight, midnight + day);
+    requireValue(used + ends - starts <= 120 * minute, 'Mỗi sinh viên được đặt phòng nhóm tối đa 120 phút mỗi ngày.', 409);
   }
 
   function available(params) {
@@ -381,6 +403,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     if (timeChanged) {
       enforceSlot(starts, ends, now, 'online');
       requireValue(starts > now, 'Chọn giờ bắt đầu sau thời điểm hiện tại.');
+      if (members) enforceRoomLimit(actor.id, starts, ends, now, before.id);
     } else requireValue(insideHours(starts, ends), 'Khung giờ nằm ngoài giờ mở cửa hoặc rơi vào ngày nghỉ.');
 
     // The update triggers exclude this booking and reject conflicts atomically.
@@ -421,8 +444,10 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     if (room && kind !== 'block') requireValue(integer(body.members, 1, room.capacity), 'Nhập số người trong sức chứa của phòng.');
     const status = { online: 'reserved', walkin: 'active', block: 'blocked' }[kind];
     try {
+      sweep(now);
+      extras.waiting();
       return transaction(() => {
-        sweep(now);
+        if (room && kind === 'online') enforceRoomLimit(userId, start, end, now);
         const id = run('INSERT INTO bookings(seat_id,user_id,guest,kind,status,starts,ends,created,checkin_deadline) VALUES(?,?,?,?,?,?,?,?,?)',
           seat.id, userId, guest, kind, status, start, end, now, kind === 'online' ? checkinDeadline(start) : null).lastInsertRowid;
         const result = get('SELECT * FROM bookings WHERE id=?', id);
@@ -500,6 +525,9 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           const nextEnd = ends + extra * minute;
           requireValue((nextEnd - (before.first_start ?? starts)) / minute <= rule.max_minutes && insideHours(starts, nextEnd),
             'Gia hạn vượt thời lượng tối đa hoặc giờ mở cửa.');
+          if (kind === 'online' && get('SELECT 1 FROM room_groups WHERE booking_id=?', id)) {
+            enforceRoomLimit(before.user_id, starts, nextEnd, now, id);
+          }
           run('UPDATE bookings SET ends=? WHERE id=?', nextEnd, id);
           break;
         }
@@ -537,6 +565,61 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
         extras.bookingNotice(after, overdue ? 'cancel-no-show' : action, id, '', event);
       }
       return { ...after, approved: approved || action === 'approve' };
+    });
+  }
+
+  function roomMaintenance(actor, body) {
+    requireValue(staff(actor), 'Chỉ nhân viên được xử lý bảo trì phòng.', 403);
+    const seatId = clean(body.seat_id).toUpperCase();
+    requireValue(liveSeat(seatId) && get('SELECT 1 FROM rooms WHERE seat_id=?', seatId), 'Chọn phòng nhóm đang phục vụ.', 404);
+    const now = clock();
+    const { starts, ends, preview } = body;
+    enforceSlot(starts, ends, now, 'block');
+    const reason = clean(body.reason, 300);
+    if (!preview) requireValue(reason, 'Nhập lý do bảo trì.');
+    sweep(now);
+    return transaction(() => {
+      requireValue(!get("SELECT 1 FROM bookings WHERE seat_id=? AND status='blocked' AND starts<? AND ends>?", seatId, ends, starts),
+        'Phòng đã có khoảng tạm ngưng trùng với khung này.', 409);
+      const affected = all(`SELECT b.*,u.name,g.members,
+        EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered') AS held
+        FROM bookings b LEFT JOIN users u ON u.id=b.user_id LEFT JOIN room_groups g ON g.booking_id=b.id
+        WHERE b.seat_id=? AND b.status IN ('reserved','active') AND b.starts<? AND b.ends>? ORDER BY b.starts,b.id`,
+      seatId, ends, starts).map(item => ({
+        ...item,
+        alternatives: item.status === 'reserved' && !item.held && insideHours(item.starts, item.ends)
+          ? all(`SELECT s.id,r.capacity FROM rooms r JOIN seats s ON s.id=r.seat_id JOIN zones z ON z.id=s.zone_id
+            WHERE s.published=1 AND z.floor_id=? AND s.id<>? AND r.capacity>=?
+            AND NOT EXISTS(SELECT 1 FROM bookings t WHERE t.seat_id=s.id AND ${busy} AND t.starts<? AND t.ends>?)
+            ORDER BY r.capacity,s.id`, floorId(), seatId, item.members, item.ends, item.starts)
+          : []
+      }));
+      if (preview) return { affected: affected.map(({ id, name, guest, starts, ends, status, members, alternatives }) =>
+        ({ id, name, guest, starts, ends, status, members, alternatives })) };
+      requireValue(!affected.some(item => item.status === 'active'), 'Kết thúc lượt đang sử dụng trước khi tạm ngưng phòng.', 409);
+      const decisions = body.decisions || {};
+      requireValue(Object.keys(decisions).length === affected.length && affected.every(item =>
+        decisions[item.id] === 'cancel' || item.alternatives.some(other => other.id === decisions[item.id])),
+      'Danh sách lượt đặt hoặc phòng thay thế đã đổi. Hãy xem lại các lượt bị ảnh hưởng.', 409);
+
+      for (const item of affected) {
+        const target = decisions[item.id];
+        const cancel = target === 'cancel';
+        if (cancel) {
+          run("UPDATE bookings SET status='cancelled' WHERE id=?", item.id);
+          if (item.held) run("UPDATE waitlist SET state='cancelled' WHERE booking_id=? AND state='offered'", item.id);
+        } else run('UPDATE bookings SET seat_id=? WHERE id=?', target, item.id);
+        const action = cancel ? 'maintenance-cancel' : 'maintenance-move';
+        const after = get('SELECT * FROM bookings WHERE id=?', item.id);
+        const { alternatives, name, members, held, ...before } = item;
+        const event = audit(actor, item.id, action, before, { ...after, reason });
+        extras.bookingNotice(after, action, item.id, cancel ? reason : 'Từ ' + seatId + ' · ' + reason, event);
+      }
+      const id = run("INSERT INTO bookings(seat_id,kind,status,starts,ends,created) VALUES(?,'block','blocked',?,?,?)",
+        seatId, starts, ends, now).lastInsertRowid;
+      run('INSERT INTO room_maintenance VALUES(?,?)', id, reason);
+      audit(actor, id, 'maintenance', null, { ...get('SELECT * FROM bookings WHERE id=?', id), reason });
+      return { id, processed: affected.length };
     });
   }
 
@@ -683,7 +766,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   function history(actor, date, mine) {
     requireValue(actor, 'Đăng nhập để xem lịch.', 401);
     const now = clock();
-    const decisions = `EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied,
+    const decisions = `(SELECT reason FROM room_maintenance m WHERE m.booking_id=b.id) AS maintenance_reason,
+      EXISTS(SELECT 1 FROM audit a WHERE a.booking_id=b.id AND a.action='deny') AS denied,
       EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved,
       COALESCE(b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?, 0) AS overdue`;
     if (mine) {
@@ -744,7 +828,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
-    findStudent, seatQR, dispatchQueue, extras,
+    findStudent, seatQR, dispatchQueue, roomMaintenance, extras,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),
     revision: () => get('SELECT value FROM revision WHERE id=1').value

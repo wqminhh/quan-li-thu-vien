@@ -6,7 +6,7 @@ const formatter = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh
 const busy = "status IN ('reserved','active','blocked')";
 
 export function addExtras({ get, all, run, transaction, change, clock, requireValue, clean, staff, validDate,
-  enforceSlot, opening, checkinDeadline, floorId, liveSeat }) {
+  enforceSlot, opening, settings, enforceRoomLimit, checkinDeadline, floorId, liveSeat }) {
   function notify(user, key, title, detail) {
     if (!user) return;
     const result = run('INSERT OR IGNORE INTO notifications(user_id,event_key,title,detail,created) VALUES(?,?,?,?,?)',
@@ -19,6 +19,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
       move: 'Thủ thư đã đổi chỗ', accepted: 'Đã giữ chỗ từ danh sách chờ',
       approve: 'Đã duyệt nhận chỗ', checkin: 'Đã xác nhận bạn có mặt', deny: 'Đã từ chối nhận chỗ',
       'cancel-no-show': 'Đã hủy chỗ do quá hạn check-in',
+      'room-no-show': 'Đã giải phóng phòng nhóm vì không đến',
+      'maintenance-move': 'Đã chuyển phòng do bảo trì', 'maintenance-cancel': 'Đã hủy lượt do bảo trì',
       'reschedule-time': 'Đã đổi giờ · Chờ duyệt lại', 'reschedule-seat': 'Đã đổi ghế' };
     if (!titles[action]) return;
     notify(booking.user_id, action + '-' + bookingId + '-' + (occurrence || (action === 'move' ? booking.seat_id : '')),
@@ -56,24 +58,30 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         run("UPDATE waitlist SET state='expired' WHERE id=?", item.id);
         notify(item.user_id, 'wait-expired-' + item.id, 'Đã hết thời gian xác nhận', 'Giữ chỗ từ danh sách chờ đã hết hạn.');
       }
-      const result = run("UPDATE waitlist SET state='expired' WHERE state='waiting' AND starts<=?", now);
+      const result = run("UPDATE waitlist SET state='expired' WHERE state='waiting' AND (CASE WHEN room_id IS NULL THEN starts ELSE ends END)<=?", now);
       if (result.changes) change();
       for (const item of all(`SELECT w.* FROM waitlist w JOIN users u ON u.id=w.user_id AND u.enabled=1
-        JOIN zones z ON z.id=w.zone_id WHERE w.state='waiting' AND w.starts>? AND z.floor_id=? ORDER BY w.id`, now, floorId())) {
+        JOIN zones z ON z.id=w.zone_id WHERE w.state='waiting' AND z.floor_id=? ORDER BY w.id`, floorId())) {
+        const step = settings().step_minutes * minute;
+        const midnight = dayStart(getDate(now));
+        const nextSlot = midnight + Math.ceil((now + minute - midnight) / step) * step;
+        const starts = item.room_id && item.starts <= now ? nextSlot : item.starts;
         try {
-          enforceSlot(item.starts, item.ends, now, 'online');
+          enforceSlot(starts, item.ends, now, 'online');
+          if (item.room_id) enforceRoomLimit(item.user_id, starts, item.ends, now);
         } catch {
           continue;
         }
-        if (get(`SELECT id FROM bookings WHERE user_id=? AND ${busy} AND starts<? AND ends>?`, item.user_id, item.ends, item.starts)) continue;
-        const seat = get(`SELECT s.id FROM seats s WHERE zone_id=? AND published=1
-          AND NOT EXISTS (SELECT 1 FROM rooms WHERE seat_id=s.id)
+        if (get(`SELECT id FROM bookings WHERE user_id=? AND ${busy} AND starts<? AND ends>?`, item.user_id, item.ends, starts)) continue;
+        const seat = get(`SELECT s.id FROM seats s LEFT JOIN rooms r ON r.seat_id=s.id WHERE zone_id=? AND published=1
+          AND ((? IS NULL AND r.seat_id IS NULL) OR (s.id=? AND r.capacity>=?))
           AND NOT EXISTS (SELECT 1 FROM bookings WHERE seat_id=s.id AND ${busy} AND starts<? AND ends>?)
-          ORDER BY y,x LIMIT 1`, item.zone_id, item.ends, item.starts);
+          ORDER BY y,x LIMIT 1`, item.zone_id, item.room_id, item.room_id, item.members, item.ends, starts);
         if (!seat) continue;
         const id = run(`INSERT INTO bookings(seat_id,user_id,kind,status,starts,ends,created,checkin_deadline)
-          VALUES(?,?,'online','reserved',?,?,?,?)`, seat.id, item.user_id, item.starts, item.ends, now, checkinDeadline(item.starts)).lastInsertRowid;
-        const hold = Math.min(item.starts, now + 5 * minute);
+          VALUES(?,?,'online','reserved',?,?,?,?)`, seat.id, item.user_id, starts, item.ends, now, checkinDeadline(starts)).lastInsertRowid;
+        if (item.room_id) run('INSERT INTO room_groups VALUES(?,?)', id, item.members);
+        const hold = Math.min(starts, now + 5 * minute);
         run("UPDATE waitlist SET state='offered',booking_id=?,hold_until=? WHERE id=?", id, hold, item.id);
         notify(item.user_id, 'wait-offer-' + item.id, 'Có chỗ từ danh sách chờ',
           seat.id + ' · Xác nhận tại Chỗ của tôi trước ' + formatter.format(hold));
@@ -108,7 +116,8 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         AND b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?
         WHERE n.user_id=? ORDER BY n.id DESC LIMIT 60`, Number(staff(user)), now, now, user.id),
       unread: get('SELECT COUNT(*) AS count FROM notifications WHERE user_id=? AND seen IS NULL', user.id).count,
-      waitlist: all(`SELECT w.id,w.starts,w.ends,w.state,w.hold_until,z.name,b.seat_id FROM waitlist w
+      waitlist: all(`SELECT w.id,COALESCE(b.starts,w.starts) AS starts,w.ends,w.state,w.hold_until,z.name,
+        COALESCE(b.seat_id,w.room_id) AS seat_id FROM waitlist w
         JOIN zones z ON z.id=w.zone_id LEFT JOIN bookings b ON b.id=w.booking_id
         WHERE w.user_id=? AND (w.state='offered' OR (w.state='waiting' AND z.floor_id=?)) ORDER BY w.starts`, user.id, floorId())
     };
@@ -130,7 +139,15 @@ export function addExtras({ get, all, run, transaction, change, clock, requireVa
         case 'wait': {
           enforceSlot(body.starts, body.ends, now, 'online');
           requireValue(get('SELECT id FROM zones WHERE id=? AND floor_id=?', body.zone_id ?? 0, floorId()), 'Khu vực không tồn tại.', 404);
-          run("INSERT INTO waitlist(user_id,zone_id,starts,ends,state) VALUES(?,?,?,?,'waiting')", user.id, body.zone_id, body.starts, body.ends);
+          const roomId = body.room_id == null ? null : clean(body.room_id);
+          if (roomId !== null) {
+            const room = get('SELECT capacity FROM rooms WHERE seat_id=?', roomId);
+            requireValue(room && liveSeat(roomId)?.zone_id === body.zone_id, 'Phòng nhóm không còn phục vụ tại khu vực này.', 404);
+            requireValue(Number.isInteger(body.members) && body.members >= 1 && body.members <= room.capacity, 'Nhập số người trong sức chứa của phòng.');
+            enforceRoomLimit(user.id, body.starts, body.ends, now);
+          }
+          run("INSERT INTO waitlist(user_id,zone_id,starts,ends,state,room_id,members) VALUES(?,?,?,?,'waiting',?,?)",
+            user.id, body.zone_id, body.starts, body.ends, roomId, roomId === null ? null : body.members);
           break;
         }
         case 'confirm-wait':

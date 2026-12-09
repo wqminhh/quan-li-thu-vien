@@ -121,6 +121,9 @@ CREATE TABLE IF NOT EXISTS rooms (
 CREATE TABLE IF NOT EXISTS room_groups (
   booking_id INTEGER PRIMARY KEY REFERENCES bookings(id), members INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS room_maintenance (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id), reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS visits (
   booking_id INTEGER PRIMARY KEY REFERENCES bookings(id), entered INTEGER NOT NULL
 );
@@ -134,7 +137,8 @@ CREATE TABLE IF NOT EXISTS waitlist (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), zone_id INTEGER NOT NULL REFERENCES zones(id),
   starts INTEGER NOT NULL, ends INTEGER NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('waiting','offered','accepted','cancelled','expired')),
-  booking_id INTEGER REFERENCES bookings(id), hold_until INTEGER
+  booking_id INTEGER REFERENCES bookings(id), hold_until INTEGER,
+  room_id TEXT REFERENCES seats(id), members INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS waitlist_one ON waitlist(user_id,zone_id,starts,ends)
   WHERE state IN ('waiting','offered');
