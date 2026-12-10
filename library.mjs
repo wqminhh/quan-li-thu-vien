@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { addExtras } from './extras.mjs';
+import { equipmentService } from './equipment.mjs';
 
 const minute = 60_000;
 const earlyArrival = 10 * minute;
@@ -65,6 +66,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   const floorId = () => get('SELECT MIN(id) AS id FROM floors').id;
   const liveSeat = id => get(`SELECT s.* FROM seats s JOIN zones z ON z.id=s.zone_id
     WHERE s.id=? AND s.published=1 AND z.floor_id=?
+    AND EXISTS(SELECT 1 FROM space_zones sz JOIN study_spaces sp ON sp.id=sz.space_id WHERE sz.zone_id=z.id AND sp.enabled=1)
     AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.seat_id=s.id)`, id, floorId());
 
   function transaction(callback) {
@@ -210,6 +212,24 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     installRoomLayout(firstSetup);
     numberRoomSeats();
     retireGroupRooms(clock());
+    run("INSERT OR IGNORE INTO study_spaces VALUES(501,'Phòng 501','library',1)");
+    run("INSERT OR IGNORE INTO study_spaces VALUES(512,'Phòng căn tin 512','canteen',1)");
+    for (const zone of all('SELECT id FROM zones WHERE floor_id=?', floorId()))
+      run("INSERT OR IGNORE INTO space_zones VALUES(?,501)",zone.id);
+    const canteenZone = get("SELECT zone_id FROM space_zones WHERE space_id=512 LIMIT 1")?.zone_id
+      ?? run("INSERT INTO zones(floor_id,name,kind) VALUES(?,?,?)", floorId(), 'Phòng căn tin 512', 'group').lastInsertRowid;
+    run("INSERT OR IGNORE INTO space_zones VALUES(?,512)", canteenZone);
+    if (!get('SELECT 1 FROM seats WHERE zone_id=? LIMIT 1', canteenZone)) {
+      const put = db.prepare('INSERT INTO seats VALUES(?,?,?,?,0,0,0,NULL,1)');
+      for (let x=0; x<11; x++) put.run('T1-512-W' + String(x+1).padStart(2,'0'),canteenZone,x,0);
+      for (let table=0; table<6; table++) {
+        const left=(table%3)*4, top=3+Math.floor(table/3)*3;
+        for (let place=0; place<4; place++)
+          put.run('T1-512-T' + String(table+1).padStart(2,'0') + '-' + (place+1),
+            canteenZone,left+place%2,top+Math.floor(place/2));
+      }
+    }
+
     run("UPDATE seats SET photo=NULL WHERE photo='/library.png'");
     run("UPDATE zones SET photo=NULL WHERE photo='/library.png'");
     // Older versions created a visit when staff approved. An early approval
@@ -233,6 +253,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       saveUser(adminEmail.toLowerCase().trim(), 'Quản trị thư viện', null, 'admin', adminPassword || '');
     }
   });
+
+  const equipment = equipmentService(db,{clock,enforceSlot,change,demo});
 
   function startSession(userId) {
     const token = randomBytes(32).toString('hex');
@@ -348,9 +370,11 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     const midnight = dayStart(date);
     const hours = opening(date);
     const close = hours ? midnight + hours.closes * minute : null;
-    const seats = all(`SELECT s.*,z.floor_id FROM seats s JOIN zones z ON z.id=s.zone_id
-      WHERE s.published=1 AND z.floor_id=? AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.seat_id=s.id)
-      ORDER BY s.y,s.x,s.id`, floorId());
+    const seats = all(`SELECT s.*,z.floor_id,sp.id AS space_id FROM seats s JOIN zones z ON z.id=s.zone_id
+      JOIN space_zones sz ON sz.zone_id=z.id JOIN study_spaces sp ON sp.id=sz.space_id
+      WHERE s.published=1 AND z.floor_id=? AND sp.enabled=1
+      AND (? IS NULL OR sp.id=?) AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.seat_id=s.id)
+      ORDER BY s.y,s.x,s.id`, floorId(), params.space_id ?? 501, params.space_id ?? 501);
     const conflicts = all(`SELECT seat_id,status,starts,ends FROM bookings WHERE ${busy}
       AND starts<? AND ends>? ORDER BY starts`, Math.max(ends, close || ends), Math.min(starts, Math.max(now, midnight)));
     const bySeat = new Map();
@@ -566,6 +590,56 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     });
   }
 
+  function blockSpace(actor, body) {
+    requireValue(staff(actor),'Chỉ nhân viên được tạm ngưng phòng.',403);
+    const space=get('SELECT * FROM study_spaces WHERE id=?',body.space_id);
+    requireValue(space,'Không tìm thấy phòng.',404);
+    const now=clock();
+    enforceSlot(body.starts,body.ends,now,'block');
+    return transaction(() => {
+      const seats=all(`SELECT s.id FROM seats s JOIN space_zones sz ON sz.zone_id=s.zone_id
+        WHERE sz.space_id=? AND s.published=1 AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.seat_id=s.id)`,
+        space.id);
+      requireValue(seats.length,'Phòng chưa có ghế phục vụ.',409);
+      const ids=seats.map(seat=>seat.id);
+      const affected=all(`SELECT b.* FROM bookings b JOIN seats s ON s.id=b.seat_id
+        JOIN space_zones sz ON sz.zone_id=s.zone_id WHERE sz.space_id=?
+        AND b.status IN ('reserved','active','blocked') AND b.starts<? AND b.ends>?
+        ORDER BY b.starts,b.id`,space.id,body.ends,body.starts);
+      requireValue(!affected.some(item=>item.status==='blocked'),
+        'Phòng đã có ghế tạm ngưng trong khung này.',409);
+      const options=all(`SELECT s.id FROM seats s JOIN space_zones sz ON sz.zone_id=s.zone_id
+        JOIN study_spaces sp ON sp.id=sz.space_id WHERE sz.space_id<>? AND sp.enabled=1 AND s.published=1
+        AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.seat_id=s.id) ORDER BY s.id`,space.id);
+      const preview=affected.map(item=>({...item,alternatives: item.status==='reserved'
+        ? options.filter(other=>!get(`SELECT 1 FROM bookings WHERE seat_id=? AND ${busy} AND starts<? AND ends>?`,
+          other.id,item.ends,item.starts)).map(other=>other.id) : []}));
+      if (body.preview) return {affected:preview};
+      requireValue(!affected.some(item=>item.status==='active'),
+        'Kết thúc lượt đang sử dụng trước khi tạm ngưng phòng.',409);
+      const decisions=body.decisions||{};
+      requireValue(Object.keys(decisions).length===affected.length,'Danh sách lượt đặt đã đổi. Hãy xem lại.',409);
+      for (const item of preview) {
+        const choice=decisions[item.id];
+        requireValue(choice && choice.seat_id===item.seat_id && choice.starts===item.starts
+          && choice.ends===item.ends && (choice.action==='cancel'
+          || item.alternatives.includes(choice.action)),'Lịch hoặc phương án đã đổi. Hãy xem lại.',409);
+        if (choice.action==='cancel') {
+          run("UPDATE bookings SET status='cancelled' WHERE id=?",item.id);
+          run("UPDATE waitlist SET state='cancelled' WHERE booking_id=? AND state='offered'",item.id);
+        } else run('UPDATE bookings SET seat_id=? WHERE id=?',choice.action,item.id);
+        const after=get('SELECT * FROM bookings WHERE id=?',item.id);
+        audit(actor,item.id,'space-maintenance',item,after);
+        extras.bookingNotice(after,choice.action==='cancel'?'cancel':'move',item.id,
+          'Phòng '+space.name+' tạm ngưng. '+clean(body.reason,300));
+      }
+      for (const seat of ids) run("INSERT INTO bookings(seat_id,kind,status,starts,ends,created) VALUES(?,'block','blocked',?,?,?)",
+        seat,body.starts,body.ends,now);
+      change();
+      return {processed:affected.length,blocked:ids.length};
+    });
+  }
+
   function admin(actor, type, body) {
     requireValue(actor?.role === 'admin' || (staff(actor) && type === 'seat'), 'Bạn không có quyền quản lý mục này.', 403);
     return transaction(() => {
@@ -603,21 +677,39 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           requireValue(body.id === floorId() && name, 'Thư viện chỉ quản lý một tầng.');
           run('UPDATE floors SET name=? WHERE id=?', name, body.id);
           break;
+        case 'space': {
+          const space = get('SELECT * FROM study_spaces WHERE id=?', body.id);
+          requireValue(space && name && ['library','canteen','grid'].includes(body.layout), 'Phòng không hợp lệ.', 404);
+          if (!flag(body.enabled)) requireValue(!get(`SELECT 1 FROM bookings b JOIN seats s ON s.id=b.seat_id
+            JOIN space_zones sz ON sz.zone_id=s.zone_id WHERE sz.space_id=? AND b.ends>? AND ${busy}`, body.id, clock()),
+            'Phòng còn lượt đặt hiệu lực.', 409);
+          run('UPDATE study_spaces SET name=?,layout=?,enabled=? WHERE id=?', name, body.layout, flag(body.enabled), body.id);
+          break;
+        }
         case 'zone': {
           const floor = floorId();
+          requireValue(get('SELECT id FROM study_spaces WHERE id=?', body.space_id), 'Chọn phòng hợp lệ.');
           requireValue(name && ['quiet', 'group'].includes(body.kind) && (body.floor_id == null || body.floor_id === floor),
             'Nhập tên khu và loại khu trên tầng đang phục vụ.');
           if (body.id) {
             const updated = run('UPDATE zones SET name=?,kind=? WHERE id=? AND floor_id=?', name, body.kind, body.id, floor);
             requireValue(updated.changes, 'Khu vực không tồn tại trên tầng đang phục vụ.', 404);
-          } else id = run('INSERT INTO zones(floor_id,name,kind) VALUES(?,?,?)', floor, name, body.kind).lastInsertRowid;
+            requireValue(!get(`SELECT 1 FROM bookings b JOIN seats s ON s.id=b.seat_id WHERE s.zone_id=?
+              AND b.ends>? AND ${busy}`, body.id, clock()) ||
+              get('SELECT space_id FROM space_zones WHERE zone_id=?',body.id).space_id===body.space_id,
+              'Xử lý các lượt đặt trước khi chuyển khu sang phòng khác.',409);
+            run('UPDATE space_zones SET space_id=? WHERE zone_id=?',body.space_id,body.id);
+          } else {
+            id = run('INSERT INTO zones(floor_id,name,kind) VALUES(?,?,?)', floor, name, body.kind).lastInsertRowid;
+            run('INSERT INTO space_zones VALUES(?,?)',id,body.space_id);
+          }
           break;
         }
         case 'seat': {
           const code = clean(body.id, 24).toUpperCase();
           requireValue(/^[A-Z0-9]+(?:-[A-Z0-9]+)+$/.test(code) && integer(body.x, 0, 11)
             && integer(body.y, 0, 11) && integer(body.zone_id, 1, 1_000_000), 'Mã ghế, khu hoặc vị trí không hợp lệ.');
-          const zone = get('SELECT kind FROM zones WHERE id=? AND floor_id=?', body.zone_id, floorId());
+          const zone = get('SELECT z.kind,sz.space_id FROM zones z JOIN space_zones sz ON sz.zone_id=z.id WHERE z.id=? AND z.floor_id=?', body.zone_id, floorId());
           requireValue(zone, 'Khu vực không tồn tại trên tầng đang phục vụ.', 404);
           const existing = get('SELECT s.photo,s.published,z.floor_id FROM seats s JOIN zones z ON z.id=s.zone_id WHERE s.id=?', code);
           requireValue(!existing || existing.floor_id === floorId(), 'Mã ghế đã được dùng trong lịch sử ở tầng khác.', 409);
@@ -626,7 +718,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
             'Mã này thuộc phòng nhóm đã lưu trong lịch sử. Hãy dùng mã ghế khác.', 409);
           if (flag(body.published) && get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floorId())) {
             requireValue(!get(`SELECT 1 FROM seats s JOIN zones z ON z.id=s.zone_id
-              WHERE z.floor_id=? AND s.id<>? AND s.published=1 AND s.x=? AND s.y=?`, floorId(), code, body.x, body.y),
+              WHERE z.id=? AND s.id<>? AND s.published=1 AND s.x=? AND s.y=?`, body.zone_id, code, body.x, body.y),
             'Vị trí trên sơ đồ đã có ghế khác.', 409);
           }
           if (flag(body.published)) {
@@ -689,7 +781,8 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     return {
       floors: all('SELECT * FROM floors WHERE id=?', floorId()),
       roomLayout: Boolean(get('SELECT 1 FROM floor_layouts WHERE floor_id=?', floorId())),
-      zones: all('SELECT * FROM zones WHERE floor_id=? ORDER BY id', floorId()),
+      spaces: all('SELECT * FROM study_spaces ORDER BY id'),
+      zones: all('SELECT z.*,sz.space_id FROM zones z JOIN space_zones sz ON sz.zone_id=z.id WHERE z.floor_id=? ORDER BY z.id', floorId()),
       rules: settings(),
       hours: all('SELECT * FROM hours ORDER BY day'),
       holidays: all('SELECT * FROM holidays ORDER BY date'),
@@ -705,17 +798,17 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       EXISTS(SELECT 1 FROM booking_approvals p WHERE p.booking_id=b.id) AS approved,
       COALESCE(b.status='reserved' AND b.checkin_deadline<=? AND b.ends>?, 0) AS overdue`;
     if (mine) {
-      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,g.members,${decisions} FROM bookings b JOIN seats s ON s.id=b.seat_id
-        JOIN zones z ON z.id=s.zone_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
+      return all(`SELECT b.*,z.floor_id,z.name AS zone_name,sp.name AS space_name,sp.id AS space_id,g.members,${decisions} FROM bookings b JOIN seats s ON s.id=b.seat_id
+        JOIN zones z ON z.id=s.zone_id LEFT JOIN space_zones sz ON sz.zone_id=z.id LEFT JOIN study_spaces sp ON sp.id=sz.space_id LEFT JOIN room_groups g ON g.booking_id=b.id WHERE b.user_id=?
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
         ORDER BY starts DESC LIMIT 150`, now, now, actor.id);
     }
     requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
-    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,u.name,u.student_code,u.email,g.members,${decisions},
+    return all(`SELECT b.*,z.floor_id,z.name AS zone_name,sp.name AS space_name,sp.id AS space_id,u.name,u.student_code,u.email,g.members,${decisions},
       EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered') AS awaiting_claim
       FROM bookings b JOIN seats s ON s.id=b.seat_id
-      JOIN zones z ON z.id=s.zone_id LEFT JOIN users u ON u.id=b.user_id
+      JOIN zones z ON z.id=s.zone_id LEFT JOIN space_zones sz ON sz.zone_id=z.id LEFT JOIN study_spaces sp ON sp.id=sz.space_id LEFT JOIN users u ON u.id=b.user_id
       LEFT JOIN room_groups g ON g.booking_id=b.id
       WHERE b.starts<? AND b.ends>? ORDER BY starts`, now, now, dayStart(date) + day, dayStart(date));
   }
@@ -723,11 +816,12 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   function dispatchQueue(actor) {
     requireValue(staff(actor), 'Chỉ nhân viên có quyền xem hàng đợi tại quầy.', 403);
     const now = clock();
-    return all(`SELECT b.id,b.seat_id,b.starts,b.ends,b.checkin_deadline,u.name,u.student_code,
+    return all(`SELECT b.id,b.seat_id,b.starts,b.ends,b.checkin_deadline,sz.space_id,u.name,u.student_code,
       MIN(b.checkin_deadline+?,b.ends) AS auto_release_at,
       CASE WHEN b.checkin_deadline<=? THEN 'overdue'
         WHEN p.booking_id IS NULL THEN 'pending' ELSE 'due' END AS queue_group
       FROM bookings b JOIN users u ON u.id=b.user_id
+      JOIN seats s ON s.id=b.seat_id JOIN space_zones sz ON sz.zone_id=s.zone_id
       LEFT JOIN booking_approvals p ON p.booking_id=b.id
       WHERE b.kind='online' AND b.status='reserved' AND b.checkin_deadline IS NOT NULL AND b.ends>?
       AND (b.checkin_deadline<=? OR p.booking_id IS NULL OR b.starts<=?)
@@ -763,7 +857,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
   }
 
   return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
-    findStudent, seatQR, dispatchQueue, extras,
+    findStudent, seatQR, dispatchQueue, extras, equipment, blockSpace,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),
     revision: () => get('SELECT value FROM revision WHERE id=1').value

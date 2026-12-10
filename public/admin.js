@@ -10,7 +10,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
     return;
   }
   if (container.querySelector('h1')?.textContent !== 'Quản trị thư viện') return;
-  const { zones, rules, hours, holidays, viewer } = catalog;
+  const { zones, spaces, rules, hours, holidays, viewer } = catalog;
   const { seats, users, audit } = data;
   const full = viewer.role === 'admin';
   const weekdays = ['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
@@ -24,7 +24,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
   const save = (label = 'Lưu thay đổi') => '<button class="button" type="submit">' + label + '</button>';
   const card = (id, title) => '<details class="admin-card panel" data-card="' + id + '"' + ((expanded || 'seat') === id ? ' open' : '')
     + '><summary>' + title + '</summary><div class="admin-content"></div></details>';
-  container.innerHTML = heading + '<div class="admin-grid">' + card('seat', 'Chỗ ngồi và ảnh') + card('zone', 'Khu vực và ảnh')
+  container.innerHTML = heading + '<div class="admin-grid">' + card('seat', 'Chỗ ngồi và ảnh') + card('zone', 'Khu vực và ảnh') + (full ? card('space', 'Phòng') : '')
     + (full ? card('rules', 'Quy định đặt chỗ') + card('hours', 'Giờ mở cửa')
       + card('holiday', 'Ngày nghỉ') + card('account', 'Tài khoản') + card('audit', 'Nhật ký điều phối') : '') + '</div>';
 
@@ -42,10 +42,19 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         + save() + '</form>' + (existing ? uploader('seat', id, seat.photo) : '')
         + (existing && seat.published ? '<form data-qr="' + esc(id) + '">' + save('Tải mã QR check-in') + '</form>' : '');
     },
+    space(id) {
+      const space = spaces.find(item => item.id === Number(id));
+      return '<form data-type="space"><p>' + esc(space.name) + '</p>'
+        + input('name','Tên phòng','text',space.name,'required')
+        + select('layout','Kiểu sơ đồ',option('library','Phòng thư viện',space.layout)
+          + option('canteen','Phòng căn tin',space.layout) + option('grid','Lưới ghế',space.layout))
+        + '<div class="check-fields">' + check('enabled','Đưa vào phục vụ',space.enabled) + '</div>'
+        + save() + '</form>';
+    },
     zone(id) {
       const zone = zones.find(item => item.id === Number(id));
       if (!full) return zone ? uploader('zone', id, zone.photo) : '<p class="muted">Chưa có khu vực.</p>';
-      return '<form data-type="zone">' + input('name', 'Tên khu', 'text', zone?.name, 'required')
+      return '<form data-type="zone">' + select('space_id','Phòng',choices(spaces,zone?.space_id)) + input('name', 'Tên khu', 'text', zone?.name, 'required')
         + select('kind', 'Loại khu', option('quiet', 'Yên tĩnh', zone?.kind) + option('group', 'Học nhóm', zone?.kind))
         + save() + '</form>' + (zone ? uploader('zone', id, zone.photo) : '');
     },
@@ -106,6 +115,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
 
   const choose = {
     seat: choices(seats) + option('', 'Tạo chỗ mới', false),
+    space: choices(spaces),
     zone: choices(zones) + (full ? option('', 'Tạo khu mới', false) : ''),
     hours: weekdays.map((name, day) => option(day, name, 1)).join(''),
     account: option('', 'Tạo tài khoản mới', '') + choices(users)
@@ -162,7 +172,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         return;
       }
       const payload = Object.fromEntries(values);
-      for (const field of form.querySelectorAll('input[type=number],select[name=zone_id]')) {
+      for (const field of form.querySelectorAll('input[type=number],select[name=zone_id],select[name=space_id]')) {
         payload[field.name] = Number(field.value);
       }
       for (const field of form.querySelectorAll('input[type=checkbox]')) payload[field.name] = field.checked ? 1 : 0;
@@ -176,7 +186,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
           return;
         }
       }
-      if (['zone','account'].includes(kind) && selector.value) payload.id = Number(selector.value);
+      if (['zone','space','account'].includes(kind) && selector.value) payload.id = Number(selector.value);
       if (kind === 'hours') {
         const toMinutes = value => {
           if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$/.test(value)) throw new Error('Nhập giờ theo dạng HH:MM.');

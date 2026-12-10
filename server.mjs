@@ -10,6 +10,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
+  ['/equipment.js', ['equipment.js', 'text/javascript; charset=utf-8']],
   ['/tools.js', ['tools.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/vju-logo.webp', ['vju-logo.webp', 'image/webp']],
@@ -61,6 +62,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
     library.sweep();
     library.extras.waiting();
     library.extras.remind();
+    library.equipment.sweep();
   }
   const timer = setInterval(() => {
     try {
@@ -139,13 +141,14 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
       if (method === 'GET') {
         if (pathname === '/api/catalog') return json({ ...library.catalog(), viewer, registration: registration.config });
         if (pathname === '/api/availability') return json(library.available({
-          mode: searchParams.get('mode'), minutes: Number(searchParams.get('minutes')),
+          mode: searchParams.get('mode'), minutes: Number(searchParams.get('minutes')), space_id: searchParams.has('space_id') ? Number(searchParams.get('space_id')) : null,
           starts: Number(searchParams.get('starts')), ends: Number(searchParams.get('ends'))
         }));
         if (pathname === '/api/bookings') return json(library.history(viewer, searchParams.get('date'), searchParams.get('mine') === '1'));
         if (pathname === '/api/dispatch-queue') return json(library.dispatchQueue(viewer));
         if (pathname === '/api/admin') return json(library.adminData(viewer));
         if (pathname === '/api/student') return json(library.findStudent(viewer, searchParams.get('code')));
+        if (pathname === '/api/equipment') return json(library.equipment.list(viewer));
         if (pathname === '/api/personal') return json(library.extras.personal(viewer));
         if (pathname === '/api/issues') return json(library.extras.issues(viewer));
         if (pathname === '/api/report') {
@@ -210,12 +213,37 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         broadcast();
         return json(result, 201);
       }
+      if (pathname==='/api/space-block' && method==='POST') {
+        const body=await readJson(request);
+        const result=library.blockSpace(viewer,body);
+        broadcast();
+        return json(result);
+      }
       const booking = /^\/api\/bookings\/(\d+)$/.exec(pathname);
       if (booking && method === 'PATCH') {
         const result = library.editBooking(viewer, Number(booking[1]), await readJson(request));
         library.extras.waiting();
         broadcast();
         return json(result);
+      }
+      if (pathname.startsWith('/api/equipment/') && method === 'POST') {
+        const body=await readJson(request);
+        const task=pathname.slice('/api/equipment/'.length);
+        const actions={request:()=>library.equipment.request(viewer,body),
+          action:()=>library.equipment.action(viewer,body),
+          configure:()=>library.equipment.configure(viewer,body),
+          state:()=>library.equipment.setState(viewer,body)};
+        if (!actions[task]) throw new Problem(404,'Không tìm thấy thao tác dụng cụ.');
+        const result=actions[task]();
+        broadcast();
+        return json(result,task==='request'?201:200);
+      }
+      const equipmentPhoto=/^\/api\/equipment-photo\/([A-Z0-9-]+)$/.exec(pathname);
+      if (equipmentPhoto && method==='PUT') {
+        const result=library.equipment.photo(viewer,equipmentPhoto[1],request.headers['content-type'],
+          await readBody(request,5_000_000));
+        broadcast();
+        return json(result,201);
       }
       const admin = /^\/api\/admin\/(\w+)$/.exec(pathname);
       if (admin && method === 'POST') {
@@ -241,6 +269,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
     } catch (error) {
       if (error instanceof Problem) return json({ error: error.message, ...error.extras }, error.status);
       if (error.message.includes('student_overlap')) return json({ error: 'Sinh viên đã có một lượt trùng khung giờ.' }, 409);
+      if (error.message.includes('equipment_overlap')) return json({ error:'Dụng cụ đã được giữ trong khung giờ này.' },409);
       if (error.message.includes('seat_overlap')) return json({ error: 'Chỗ đã có lượt khác trong khung giờ này.' }, 409);
       if (error.message.includes('constraint failed')) return json({ error: 'Dữ liệu bị trùng hoặc liên kết không hợp lệ.' }, 409);
       console.error(error);

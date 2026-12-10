@@ -1,4 +1,5 @@
 import { showAdmin } from './admin.js';
+import { showEquipment } from './equipment.js';
 import { personalPanel, staffTools } from './tools.js';
 
 const paths = {
@@ -20,7 +21,7 @@ const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang s
   closed: 'Ngoài giờ', cancelled: 'Đã hủy', denied: 'Từ chối nhận chỗ', present: 'Đã xác nhận có mặt',
   released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
 const arrivalInstruction = 'Đến quầy trước giờ đặt 5–10 phút và báo mã chỗ để thủ thư xác nhận bạn đã đến. Vào ngồi từ giờ đã đặt sau khi được xác nhận.';
-const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
+const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dung-cu': 'Mượn dụng cụ', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
 const minute = 60_000;
 const day = 1_440 * minute;
 const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -38,7 +39,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const badge = status => '<span class="badge ' + stateClass(status) + '">' + labels[status] + '</span>';
 const modal = $('#dialog');
-const state = { catalog: null, zone: 0, seat: null, seats: [], last: null, page: '', view: 'map',
+const state = { catalog: null, space: 501, zone: 0, seat: null, seats: [], last: null, page: '', view: 'map',
   walking: false, loading: false, requests: 0, agendaRequests: 0, favoriteIds: new Set(), personalRequest: 0 };
 let toastTimer;
 let refreshTimer;
@@ -353,13 +354,16 @@ async function loadCatalog() {
 }
 
 function populateAreas() {
-  const { zones, floors } = state.catalog;
-  if (state.zone && !zones.some(item => item.id === state.zone)) {
+  const { zones, floors, spaces } = state.catalog;
+  if (!spaces.some(space => space.id === state.space && space.enabled)) state.space = spaces.find(space => space.enabled)?.id;
+  $('#space').innerHTML = spaces.filter(space => space.enabled).map(space =>
+    '<option value="' + space.id + '"' + selectedIf(space.id === state.space) + '>' + esc(space.name) + '</option>').join('');
+  if (state.zone && !zones.some(item => item.id === state.zone && item.space_id === state.space)) {
     state.zone = 0;
     state.seat = null;
   }
-  $('#floor-label').innerHTML = icon('map') + esc(locationLabel(floors[0]));
-  $('#zone').innerHTML = '<option value="0">Tất cả khu vực</option>' + zones.map(zone => '<option value="' + zone.id + '"'
+  $('#floor-label').innerHTML = icon('map') + esc(state.catalog.spaces.find(space => space.id === state.space)?.name || locationLabel(floors[0]));
+   $('#zone').innerHTML = '<option value="0">Tất cả khu vực</option>' + zones.filter(zone => zone.space_id === state.space).map(zone => '<option value="' + zone.id + '"'
     + selectedIf(zone.id === state.zone) + '>' + esc(zone.name) + '</option>').join('');
 }
 
@@ -391,7 +395,7 @@ async function refreshAvailability() {
   if (reserve) reserve.disabled = true;
   $('#detail').querySelectorAll('[data-slot]').forEach(button => { button.disabled = true; });
   try {
-    const result = await api('/api/availability?' + new URLSearchParams(times));
+    const result = await api('/api/availability?' + new URLSearchParams({ ...times, space_id: state.space }));
     if (request !== state.requests) return;
     state.loading = false;
     state.seats = result.seats;
@@ -411,8 +415,8 @@ function locationLabel(floor) {
 }
 
 function renderMap(error) {
-  const zones = state.catalog.zones.filter(zone => !state.zone || zone.id === state.zone);
-  const seats = state.seats.filter(seat => !state.zone || seat.zone_id === state.zone);
+  const zones = state.catalog.zones.filter(zone => zone.space_id === state.space && (!state.zone || zone.id === state.zone));
+  const seats = state.seats.filter(seat => seat.space_id === state.space && (!state.zone || seat.zone_id === state.zone));
   let selected = seats.find(seat => seat.id === state.seat);
   if (!selected) {
     selected = seats.find(seat => seat.status === 'free') || seats[0];
@@ -426,13 +430,22 @@ function renderMap(error) {
   holder.setAttribute('aria-busy', String(state.loading));
   const button = (seat, placement = '') => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
     + '" aria-label="' + esc(seat.id + ' · ' + labels[seat.status]) + '" aria-pressed="' + (seat.id === state.seat) + '"' + placement
-    + '><span>' + esc(placement ? seat.id.replace(/^T\d+-/, '') : seat.id) + '</span><small>' + labels[seat.status] + '</small></button>';
+    + '><span>' + esc(placement ? seat.id.replace(/^T\d+-512-/, '').replace(/^T\d+-/, '') : seat.id) + '</span><small>' + labels[seat.status] + '</small></button>';
   if (!seats.length) {
     holder.innerHTML = '<div class="plan empty">' + esc(error || (state.last ? 'Không có chỗ phù hợp với bộ lọc.' : 'Không có khung giờ để xem chỗ.')) + '</div>';
   } else if (state.view === 'list') {
     holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat)).join('') + '</div>';
-  } else if (state.catalog.roomLayout) {
-    const columns = Math.max(11, ...state.seats.map(seat => seat.x + 1));
+  } else if (state.space === 512) {
+    holder.innerHTML = '<div class="plan canteen-plan"><div class="canteen-window">Cửa sổ</div>'
+      + '<div class="canteen-window-seats">' + seats.filter(seat => seat.y < 3).sort((a,b)=>a.y-b.y || a.x-b.x).map(seat => button(seat)).join('') + '</div>'
+      + '<div class="canteen-tables">' + Array.from({length:6},(_,index) =>
+        '<div class="canteen-table"><div class="canteen-table-seats">' + seats.filter(seat => seat.y >= 3 && Math.floor(seat.x/4)===index%3
+          && Math.floor((seat.y-3)/3)===Math.floor(index/3))
+          .sort((a,b)=>a.y-b.y || a.x-b.x).map(seat => button(seat)).join('') + '</div>'
+          + '<span>Bàn ' + (index+1) + '</span></div>').join('') + '</div>'
+      + '<div class="canteen-door">Cửa ra vào</div></div>';
+  } else if (state.space === 501 && state.catalog.roomLayout) {
+    const columns = Math.max(11, ...seats.map(seat => seat.x + 1));
     const row = y => y ? y + 2 : 1;
     holder.innerHTML = '<div class="plan room-plan"><p class="room-scroll-hint">Vuốt ngang để xem hết dãy ghế</p>'
       + '<div class="room-scroll" role="region" aria-label="Sơ đồ phòng thư viện" tabindex="0">'
@@ -494,7 +507,7 @@ function renderDetail(seat) {
   const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
   detail.innerHTML = picture(seat.photo, 'Ảnh chỗ ' + seat.id)
     + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
-    + '<p>' + esc(locationLabel(floor)) + ' · ' + esc(zone?.name) + '</p>' + latest
+    + '<p>' + esc(state.catalog.spaces.find(room => room.id === state.space)?.name) + ' · ' + esc(zone?.name) + '</p>' + latest
     + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống đủ ' + duration + ' phút</summary><div>'
       + (slots || '<p>Không còn giờ trống cho thời lượng này.</p>') + '</div></details>' : '')
     + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
@@ -633,7 +646,7 @@ async function refreshDispatchQueue() {
     const items = await api('/api/dispatch-queue');
     if (!holder.isConnected || request !== queueRequest) return;
     const content = queueGroups.map(([key, heading, action]) => {
-      const group = items.filter(item => item.queue_group === key);
+      const group = items.filter(item => item.queue_group === key && item.space_id === state.space);
       return '<section class="queue-group" data-queue-group="' + key + '"><h3>' + heading + ' <span>' + group.length + '</span></h3>'
         + (group.length ? group.map(item => '<article class="queue-item" data-queue-booking="' + item.id + '">'
           + '<div><strong>' + esc(item.seat_id) + ' · ' + esc(item.name) + '</strong>'
@@ -682,7 +695,7 @@ function record(item, dispatch) {
     : item.overdue && !item.awaiting_claim ? '<span class="badge reserved">Quá hạn · Chờ thủ thư xử lý</span>'
     : item.status === 'reserved' && !item.awaiting_claim
     ? '<span class="badge reserved">' + (item.approved ? 'Đã duyệt · Chờ đến quầy' : 'Chờ duyệt tại quầy') + '</span>' : badge(status);
-  return '<article class="record panel" id="booking-' + item.id + '" tabindex="-1"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.zone_name)
+  return '<article class="record panel" id="booking-' + item.id + '" tabindex="-1"><div class="row-line"><h3>' + esc(item.seat_id) + ' · ' + esc(item.space_name || item.zone_name)
     + '</h3>' + statusBadge + '</div><p class="muted">' + period(item.starts, item.ends)
     + (dispatch && item.kind === 'walkin' ? ' · Trực tiếp' : '') + (item.members ? ' · ' + item.members + ' người' : '')
     + (historic ? ' · Sơ đồ cũ' : '') + '</p>'
@@ -704,7 +717,7 @@ async function refreshAgenda() {
     const items = await api('/api/bookings?' + (mine ? 'mine=1' : 'date=' + encodeURIComponent($('#agenda-date').value)));
     if (request !== state.agendaRequests || records !== $('#records')) return;
     const seat = dispatch ? $('#agenda-seat').value.trim().toUpperCase() : '';
-    const visible = seat ? items.filter(item => item.seat_id === seat) : items;
+    const visible = dispatch ? items.filter(item => item.space_id === state.space && (!seat || item.seat_id === seat)) : items;
     if (dispatch) visible.sort((a, b) => Number(b.overdue) - Number(a.overdue));
     records.innerHTML = visible.length ? visible.map(item => record(item, dispatch)).join('')
       : '<div class="panel empty">Chưa có lượt sử dụng.</div>';
@@ -836,7 +849,7 @@ function rescheduleDialog(item) {
       return;
     }
     try {
-      const { seats } = await api('/api/availability?' + new URLSearchParams({ starts, ends }));
+      const { seats } = await api('/api/availability?' + new URLSearchParams({ starts, ends, space_id: state.space }));
       if (!form.isConnected || id !== request) return;
       const candidates = seats.filter(candidate => candidate.status === 'free' || (candidate.id === item.seat_id
         && candidate.status === 'reserved' && starts < item.ends && ends > item.starts));
@@ -921,7 +934,35 @@ function route() {
   if (page === 'dieu-phoi') {
     $('#booking-page').insertAdjacentHTML('afterbegin', '<div class="page-heading work-heading"><h1>Điều phối chỗ ngồi</h1>'
       + '<div class="actions"><button class="button secondary" id="queue-jump" type="button">Cần xử lý</button>'
+      + '<button class="button secondary" id="block-space" type="button">Tạm ngưng phòng</button>'
       + '<button class="button" id="walk-start" type="button">Xếp chỗ trực tiếp</button></div></div>');
+    $('#block-space').onclick = () => {
+      const room=state.catalog.spaces.find(item=>item.id===state.space);
+      const now=state.catalog.now;
+      const local=stamp=>new Date(stamp+420*minute).toISOString().slice(0,16);
+      dialog('Tạm ngưng '+room.name,'<form id="space-maintenance"><p>Nhân viên sẽ xem các lượt bị ảnh hưởng trước khi xác nhận.</p>'
+        +'<label>Bắt đầu<input name="starts" type="datetime-local" value="'+local(now)+'" required></label>'
+        +'<label>Kết thúc<input name="ends" type="datetime-local" value="'+local(now+60*minute)+'" required></label>'
+        +'<label>Lý do<input name="reason" required></label><p class="error" role="alert"></p>'
+        +'<button class="button">Xem lượt bị ảnh hưởng</button></form>');
+      modalForm(async values=>{
+        const body={space_id:room.id,starts:Date.parse(values.get('starts')+':00+07:00'),
+          ends:Date.parse(values.get('ends')+':00+07:00'),reason:values.get('reason')};
+        const preview=await api('/api/space-block','POST',{...body,preview:true});
+        dialog('Xử lý lượt tại '+room.name,'<form id="space-decisions"><p>'+preview.affected.length+' lượt bị ảnh hưởng.</p>'
+          +preview.affected.map(item=>'<label>'+esc(item.seat_id)+' · '+period(item.starts,item.ends)
+            +'<select name="'+item.id+'">'+item.alternatives.map(id=>'<option value="'+esc(id)+'">Chuyển sang '+esc(id)+'</option>').join('')
+            +'<option value="cancel">Hủy và thông báo</option></select></label>').join('')
+          +'<p class="error" role="alert"></p><button class="button">Xác nhận tạm ngưng phòng</button></form>');
+        modalForm(async selection=>{
+          const decisions=Object.fromEntries(preview.affected.map(item=>[item.id,
+            {action:selection.get(String(item.id)),seat_id:item.seat_id,starts:item.starts,ends:item.ends}]));
+          await api('/api/space-block','POST',{...body,decisions});
+          modal.close();toast('Đã tạm ngưng phòng và xử lý lượt đặt.');
+          void refreshAvailability();void refreshAgenda();
+        });
+      });
+    };
     $('#walk-start').onclick = () => {
       state.walking = !state.walking;
       $('#walkin').hidden = !state.walking;
@@ -956,6 +997,8 @@ function route() {
         + '</div><br><div id="records" class="records"></div><div id="personal" class="supplement-grid"></div>'
         : '<div class="panel record"><p>Đăng nhập để xem và quản lý lượt đặt của bạn.</p><div><button id="own-login" class="button">Đăng nhập</button></div></div>');
     if (!user) $('#own-login').onclick = () => signIn();
+  } else if (page === 'dung-cu') {
+    void showEquipment(other,{api,esc,toast,viewer:user,time,dateLabel});
   } else if (page === 'quan-tri') {
     void showAdmin(other, state.catalog, { api, toast, esc, clockLabel, checked, selectedIf, time, dateLabel, loadCatalog });
   }
@@ -977,6 +1020,7 @@ function queueRefresh() {
       await loadCatalog();
       if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || state.catalog.viewer.role === 'student'))) route();
       await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal(), refreshDispatchQueue()]);
+      if (state.page==='dung-cu') void showEquipment($('#other-page'),{api,esc,toast,viewer:state.catalog.viewer,time,dateLabel});
     } catch (error) {
       if (error.name !== 'AbortError') connection(false);
     }
@@ -1018,6 +1062,7 @@ $('#student-lookup').onclick = async () => {
     if ($('#walk-code').value.trim() === code) $('#student-result').textContent = error.message;
   }
 };
+$('#space').onchange = () => { state.space = Number($('#space').value); state.zone = 0; state.seat = null; populateAreas(); void refreshAvailability(); void refreshAgenda(); void refreshDispatchQueue(); };
 $('#zone').onchange = () => { state.zone = Number($('#zone').value); state.seat = null; renderMap(); };
 $('#map-content').onclick = event => {
   const button = event.target.closest('[data-seat]');

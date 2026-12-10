@@ -31,7 +31,7 @@ async function ready(callback, description) {
     if (value) return value;
     await wait(125);
   }
-  throw new Error('Hết thời gian chờ ' + description);
+  throw new Error('Hết thời gian chờ ' + description + ' · ' + errors.join(' | '));
 }
 
 try {
@@ -76,7 +76,8 @@ try {
     await call('Runtime.enable');
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
     await call('Page.navigate', { url: base });
-    await until('!!document.querySelector("[data-seat]")', 'sơ đồ');
+    try { await until('!!document.querySelector("[data-seat]")', 'sơ đồ'); }
+    catch (error) { throw new Error(error.message + ' · ' + await evaluate('document.querySelector("#toast")?.textContent + " | " + document.querySelector("#map-content")?.textContent + " | " + document.querySelector("#space")?.innerHTML')); }
     return { evaluate, click, until, screenshot };
   }
   async function login(page, key) {
@@ -445,6 +446,18 @@ try {
   await secondSession.until('document.querySelector("#personal")?.textContent.includes("Phần thời gian còn lại không đủ")', 'hiện lý do kết thúc lượt chờ ngắn');
   await secondSession.evaluate('document.querySelector("#personal").scrollIntoView({block:"start"})');
   await secondSession.screenshot('seat-waitlist-expired.png');
+
+  await secondSession.click('nav [data-page="dat-cho"]');
+  await secondSession.evaluate("document.querySelector('#space').value='512'; document.querySelector('#space').dispatchEvent(new Event('change'))");
+  await secondSession.until('document.querySelectorAll(".canteen-plan [data-seat]").length === 35', 'sơ đồ Phòng 512');
+  assert.equal(await secondSession.evaluate('document.querySelectorAll(".canteen-table").length'),6);
+  await secondSession.evaluate('document.querySelector(".canteen-plan").scrollIntoView({block:"start"})');
+  await secondSession.screenshot('canteen-512.png');
+  await secondSession.click('nav [data-page="dung-cu"]');
+  await secondSession.until('document.querySelector("#equipment-request")?.textContent.includes("Gửi yêu cầu")', 'trang mượn dụng cụ sinh viên');
+  await admin.click('nav [data-page="dung-cu"]');
+  await admin.until('document.querySelector("#equipment-item")?.textContent.includes("Thêm dụng cụ")', 'quản trị dụng cụ');
+  await admin.screenshot('equipment-admin.png');
 
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');

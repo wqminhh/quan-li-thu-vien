@@ -19,6 +19,7 @@
     <nav aria-label="Điều hướng chính">
       <a href="#dat-cho" data-page="dat-cho"><span data-icon="map"></span>Đặt chỗ ngồi</a>
       <a href="#cho-cua-toi" data-page="cho-cua-toi"><span data-icon="calendar"></span>Chỗ của tôi</a>
+      <a href="#dung-cu" data-page="dung-cu"><span data-icon="grid"></span>Mượn dụng cụ</a>
       <a href="#dieu-phoi" data-page="dieu-phoi" hidden><span data-icon="users"></span>Điều phối</a>
       <a href="#quan-tri" data-page="quan-tri" hidden><span data-icon="settings"></span>Quản trị</a>
     </nav>
@@ -32,7 +33,7 @@
     <main id="main" class="main">
       <div id="booking-page">
         <section class="hero" aria-labelledby="booking-title" data-enter>
-          <div class="hero-copy"><h1 id="booking-title">Đặt chỗ ngồi tại thư viện</h1><p>Chọn thời gian và ghế trên sơ đồ Phòng 501.</p></div>
+          <div class="hero-copy"><h1 id="booking-title">Đặt chỗ ngồi tại thư viện</h1><p>Chọn phòng, thời gian và ghế trên sơ đồ.</p></div>
         </section>
         <section class="filter-panel panel" aria-label="Khung giờ đặt chỗ">
           <div class="filter-heading"><span class="filter-icon" data-icon="calendar"></span><div><h2>Thời gian sử dụng</h2><p>Chọn khung giờ bạn muốn giữ chỗ</p></div></div>
@@ -50,7 +51,7 @@
         <div class="booking-layout">
           <section class="map-panel panel" aria-labelledby="map-title">
             <div class="map-title"><div><h2 id="map-title">Sơ đồ chỗ ngồi</h2><p id="map-period">Đang tải khung giờ…</p></div><div class="view-toggle" aria-label="Cách hiển thị"><button id="map-mode" class="active" type="button" aria-label="Sơ đồ" aria-pressed="true" data-icon="grid"></button><button id="list-mode" type="button" aria-label="Danh sách" aria-pressed="false" data-icon="list"></button></div></div>
-            <div class="map-controls"><span id="floor-label" class="floor-label"></span><label class="zone-select"><span class="visually-hidden">Khu vực</span><select id="zone"></select></label></div>
+            <div class="map-controls"><span id="floor-label" class="floor-label"></span><label class="zone-select"><span class="visually-hidden">Phòng</span><select id="space"></select></label><label class="zone-select"><span class="visually-hidden">Khu vực</span><select id="zone"></select></label></div>
             <div id="map-content" class="map-content" aria-busy="true"></div>
             <div id="legend" class="legend"></div>
             <button id="wait-button" class="button secondary wait-button" type="button" hidden>Vào danh sách chờ</button>

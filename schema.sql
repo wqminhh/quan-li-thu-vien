@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS zones (
   name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('quiet','group')),
   photo TEXT
 );
+CREATE TABLE IF NOT EXISTS study_spaces (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, layout TEXT NOT NULL CHECK(layout IN ('library','canteen','grid')),
+  enabled INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS space_zones (
+  zone_id INTEGER PRIMARY KEY REFERENCES zones(id), space_id INTEGER NOT NULL REFERENCES study_spaces(id)
+);
 CREATE TABLE IF NOT EXISTS seats (
   id TEXT PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id),
   x INTEGER NOT NULL CHECK(x BETWEEN 0 AND 11),
@@ -148,4 +155,43 @@ CREATE TABLE IF NOT EXISTS notifications (
   created INTEGER NOT NULL, seen INTEGER, emailed INTEGER, attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt INTEGER NOT NULL DEFAULT 0,
   UNIQUE(user_id,event_key)
+);
+
+CREATE TABLE IF NOT EXISTS equipment_settings (
+  id INTEGER PRIMARY KEY CHECK(id=1), allow_standalone INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO equipment_settings VALUES(1,0);
+CREATE TABLE IF NOT EXISTS equipment_types (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, fixed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS equipment_items (
+  id TEXT PRIMARY KEY, type_id INTEGER NOT NULL REFERENCES equipment_types(id),
+  location TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', photo TEXT,
+  state TEXT NOT NULL DEFAULT 'ready' CHECK(state IN ('ready','maintenance','retired'))
+);
+CREATE TABLE IF NOT EXISTS equipment_loans (
+  id INTEGER PRIMARY KEY, item_id TEXT NOT NULL REFERENCES equipment_items(id),
+  user_id INTEGER NOT NULL REFERENCES users(id), booking_id INTEGER REFERENCES bookings(id),
+  starts INTEGER NOT NULL, ends INTEGER NOT NULL CHECK(ends>starts),
+  state TEXT NOT NULL CHECK(state IN ('requested','approved','handed','returned','cancelled')),
+  created INTEGER NOT NULL, handed_at INTEGER, returned_at INTEGER, return_note TEXT
+);
+CREATE TRIGGER IF NOT EXISTS equipment_no_overlap_insert BEFORE INSERT ON equipment_loans
+WHEN NEW.state IN ('requested','approved','handed')
+BEGIN
+  SELECT RAISE(ABORT,'equipment_overlap') WHERE EXISTS (
+    SELECT 1 FROM equipment_loans WHERE item_id=NEW.item_id AND state IN ('requested','approved','handed')
+    AND starts<NEW.ends AND ends>NEW.starts);
+END;
+CREATE TRIGGER IF NOT EXISTS equipment_no_overlap_update BEFORE UPDATE ON equipment_loans
+WHEN NEW.state IN ('requested','approved','handed')
+BEGIN
+  SELECT RAISE(ABORT,'equipment_overlap') WHERE EXISTS (
+    SELECT 1 FROM equipment_loans WHERE id<>OLD.id AND item_id=NEW.item_id
+    AND state IN ('requested','approved','handed') AND starts<NEW.ends AND ends>NEW.starts);
+END;
+CREATE TABLE IF NOT EXISTS equipment_audit (
+  id INTEGER PRIMARY KEY, actor INTEGER NOT NULL REFERENCES users(id),
+  loan_id INTEGER NOT NULL REFERENCES equipment_loans(id), action TEXT NOT NULL,
+  at INTEGER NOT NULL, before_state TEXT, after_state TEXT
 );
