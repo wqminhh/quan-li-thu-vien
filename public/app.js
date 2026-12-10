@@ -432,40 +432,34 @@ function renderMap(error) {
   } else if (state.view === 'list') {
     holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat)).join('') + '</div>';
   } else if (state.catalog.roomLayout) {
-    const chairs = seats.filter(seat => !seat.capacity);
-    const rooms = seats.filter(seat => seat.capacity);
-    const columns = Math.max(11, ...state.seats.filter(seat => !seat.capacity).map(seat => seat.x + 1));
+    const columns = Math.max(11, ...state.seats.map(seat => seat.x + 1));
     const row = y => y ? y + 2 : 1;
     holder.innerHTML = '<div class="plan room-plan"><p class="room-scroll-hint">Vuốt ngang để xem hết dãy ghế</p>'
       + '<div class="room-scroll" role="region" aria-label="Sơ đồ phòng thư viện" tabindex="0">'
       + '<div class="library-room" style="--columns:' + columns + '"><div class="room-wall">Cửa sổ · Dãy A</div>'
       + '<div class="floor-grid room-seats">'
-      + chairs.map(seat => button(seat, ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + row(seat.y) + '"')).join('')
+      + seats.map(seat => button(seat, ' style="grid-column:' + (seat.x + 1) + ';grid-row:' + row(seat.y) + '"')).join('')
       + '</div><div class="room-fixtures"><span>Kệ sách</span><span>Kệ sách</span><span>Kệ sách</span></div>'
       + '<div class="room-desk">Quầy thủ thư</div><div class="room-door">' + icon('door') + ' Cửa ra vào</div>'
-      + '</div></div>'
-      + (rooms.length ? '<div class="plan-rooms">' + rooms.map(seat => button(seat)).join('') + '</div>' : '') + '</div>';
+      + '</div></div></div>';
     if (horizontalOffset !== undefined) holder.querySelector('.room-scroll').scrollLeft = horizontalOffset;
   } else {
     holder.innerHTML = '<div class="plan"><div class="plan-caption">Đầu dãy ghế</div>'
       + zones.map(zone => {
         const visible = seats.filter(seat => seat.zone_id === zone.id);
         if (!visible.length) return '';
-        const chairs = visible.filter(seat => !seat.capacity);
-        const rooms = visible.filter(seat => seat.capacity);
-        const original = state.seats.filter(seat => seat.zone_id === zone.id && !seat.capacity);
+        const original = state.seats.filter(seat => seat.zone_id === zone.id);
         const columns = 1 + Math.max(0, ...original.map(seat => seat.x));
         const split = Math.ceil(columns / 2);
         const rows = [...new Set(original.map(seat => seat.y))].sort((a, b) => a - b);
         const track = count => count ? ' repeat(' + count + ',var(--seat-width))' : '';
         const template = '24px' + track(split) + (columns > split ? ' var(--aisle)' + track(columns - split) : '');
         return '<section class="plan-zone" aria-label="' + esc(zone.name) + '"><h3>' + esc(zone.name) + '</h3>'
-          + (chairs.length ? '<div class="plan-scroll"><div class="floor-grid" style="grid-template-columns:' + template + '">'
+          + '<div class="plan-scroll"><div class="floor-grid" style="grid-template-columns:' + template + '">'
             + rows.map(row => '<span class="row-marker" aria-hidden="true" style="grid-column:1;grid-row:' + (row + 1)
               + '">' + String(row + 1).padStart(2, '0') + '</span>').join('')
-            + chairs.map(seat => button(seat, ' style="grid-column:' + (seat.x + 2 + Number(seat.x >= split))
-              + ';grid-row:' + (seat.y + 1) + '"')).join('') + '</div></div>' : '')
-          + (rooms.length ? '<div class="plan-rooms">' + rooms.map(seat => button(seat)).join('') + '</div>' : '') + '</section>';
+            + visible.map(seat => button(seat, ' style="grid-column:' + (seat.x + 2 + Number(seat.x >= split))
+              + ';grid-row:' + (seat.y + 1) + '"')).join('') + '</div></div></section>';
       }).join('') + '<div class="plan-entry">' + icon('door') + ' Lối vào</div></div>';
   }
   if (focused && CSS.supports('selector(:focus-visible)')) holder.querySelector('[data-seat="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
@@ -473,7 +467,7 @@ function renderMap(error) {
   if (seats.some(seat => seat.status === 'closed')) legend.push('closed');
   $('#legend').innerHTML = '<span><i class="legend-selected"></i>Chỗ đang chọn</span>'
     + legend.map(status => '<span><i class="' + stateClass(status) + '"></i>' + labels[status] + '</span>').join('');
-  const zoneSeats = state.seats.filter(seat => seat.zone_id === (state.zone || selected?.zone_id) && !seat.capacity);
+  const zoneSeats = state.seats.filter(seat => seat.zone_id === (state.zone || selected?.zone_id));
   $('#wait-button').hidden = state.walking || !state.last || !zoneSeats.length
     || zoneSeats.some(seat => ['free','closed'].includes(seat.status));
   $('#wait-button').disabled = state.loading;
@@ -494,16 +488,13 @@ function renderDetail(seat) {
     detail.innerHTML = '<div class="detail-body"><h2>Chi tiết chỗ ngồi</h2><p>Chọn một chỗ để xem thông tin.</p></div>';
     return;
   }
-  const roomDetails = seat.capacity ? '<div class="chips"><span class="chip">Phòng nhóm · ' + seat.capacity + ' người</span>'
-    + (seat.board ? '<span class="chip">Bảng viết</span>' : '') + (seat.screen ? '<span class="chip">Màn hình</span>' : '') + '</div>'
-    + '<p>Đặt tối đa 120 phút mỗi ngày và trước tối đa 7 ngày. Phòng tự giải phóng khi quá hạn check-in.</p>' : '';
   const slots = seat.slots.map(stamp => '<button class="button secondary" type="button" data-slot="' + stamp + '"'
     + (state.loading ? ' disabled' : '') + '>' + time(stamp) + '</button>').join('');
   const duration = (state.last.ends - state.last.starts) / minute;
   const latest = state.walking && seat.availableUntil ? '<p>Có thể sử dụng đến ' + time(seat.availableUntil) + '.</p>' : '';
   detail.innerHTML = picture(seat.photo, 'Ảnh chỗ ' + seat.id)
     + '<div class="detail-body"><div class="detail-title"><h2>' + esc(seat.id) + '</h2>' + badge(seat.status) + '</div>'
-    + '<p>' + esc(locationLabel(floor)) + ' · ' + esc(zone?.name) + '</p>' + roomDetails + latest
+    + '<p>' + esc(locationLabel(floor)) + ' · ' + esc(zone?.name) + '</p>' + latest
     + (!state.walking ? '<details class="slot-preview"' + (openSlots ? ' open' : '') + '><summary>Giờ trống đủ ' + duration + ' phút</summary><div>'
       + (slots || '<p>Không còn giờ trống cho thời lượng này.</p>') + '</div></details>' : '')
     + (zone?.photo ? '<details class="slot-preview"><summary>Ảnh tổng quan khu vực</summary>'
@@ -511,17 +502,13 @@ function renderDetail(seat) {
     + '<button id="reserve" class="button" type="button"' + (!state.loading && seat.status === 'free' ? '' : ' disabled') + '>'
     + (state.walking ? 'Xác nhận xếp chỗ' : 'Đặt chỗ này') + icon('arrow') + '</button>'
     + (state.page === 'dieu-phoi' ? '<button class="button secondary" id="seat-agenda" type="button">Xem lịch và người đặt</button>'
-      + '<button class="button secondary" id="block-seat" type="button">' + (seat.capacity ? 'Bảo trì phòng' : 'Tạm ngưng chỗ') + '</button>'
+      + '<button class="button secondary" id="block-seat" type="button">Tạm ngưng chỗ</button>'
       : '<div class="detail-actions"><button class="button secondary" id="favorite-seat" type="button" aria-pressed="'
         + state.favoriteIds.has(seat.id) + '">' + (state.favoriteIds.has(seat.id) ? 'Bỏ yêu thích' : 'Lưu yêu thích')
-        + '</button><button class="button secondary" id="issue-seat" type="button">Báo sự cố</button></div>'
-        + (seat.capacity && !state.loading && ['reserved','active'].includes(seat.status)
-          ? '<button class="button secondary" id="wait-room" type="button">Vào danh sách chờ phòng</button>' : '')) + '</div>';
+        + '</button><button class="button secondary" id="issue-seat" type="button">Báo sự cố</button></div>') + '</div>';
   $('#reserve').onclick = () => confirmBooking(seat);
   const block = $('#block-seat');
   if (block) block.onclick = () => blockSeat(seat);
-  const waitRoom = $('#wait-room');
-  if (waitRoom) waitRoom.onclick = () => joinWaitlist(seat);
   const seatAgenda = $('#seat-agenda');
   if (seatAgenda) seatAgenda.onclick = () => {
     $('#agenda-date').value = zoneDate(state.last.starts);
@@ -543,8 +530,7 @@ function renderDetail(seat) {
   const issue = $('#issue-seat');
   if (issue) issue.onclick = () => state.catalog.viewer ? reportIssue(seat) : signIn(() => reportIssue(seat));
   if (seat.status !== 'free' && !state.walking) {
-    const similar = state.seats.filter(candidate => candidate.zone_id === seat.zone_id && candidate.status === 'free'
-      && Boolean(candidate.capacity) === Boolean(seat.capacity)).slice(0, 3);
+    const similar = state.seats.filter(candidate => candidate.zone_id === seat.zone_id && candidate.status === 'free').slice(0, 3);
     if (similar.length) {
       detail.querySelector('.detail-body').insertAdjacentHTML('beforeend', '<div class="slot-preview"><p>Chỗ tương tự còn trống</p><div>'
         + similar.map(item => '<button type="button" class="button secondary" data-similar="' + esc(item.id) + '">' + esc(item.id) + '</button>').join('')
@@ -582,13 +568,11 @@ function confirmBooking(seat) {
   dialog(confirmation, '<div class="notice"><strong>' + esc(seat.id) + ' · ' + esc(locationLabel(floor))
     + '</strong><p>' + period(state.last.starts, state.last.ends) + '</p>'
     + (walking ? '<p>' + esc(target || $('#walk-guest').value.trim() || 'Khách thư viện') + '</p>' : '') + '</div>'
-    + '<form>' + (seat.capacity ? '<label>Số người (tối đa ' + seat.capacity + ')<input name="members" type="number" min="1" max="'
-      + seat.capacity + '" value="2" required></label>' : '')
-    + '<p class="error" role="alert"></p><button class="button" type="submit">' + confirmation + '</button></form>');
-  modalForm(async data => {
+    + '<form><p class="error" role="alert"></p><button class="button" type="submit">' + confirmation + '</button></form>');
+  modalForm(async () => {
     const body = walking ? { kind: 'walkin', minutes: times.minutes, student_code: target, guest: $('#walk-guest').value }
       : { kind: 'online', ...times };
-    const booking = await api('/api/bookings', 'POST', { ...body, seat_id: seat.id, members: Number(data.get('members')) });
+    const booking = await api('/api/bookings', 'POST', { ...body, seat_id: seat.id });
     void refreshAvailability();
     if (walking) {
       modal.close();
@@ -616,7 +600,6 @@ function reportIssue(seat) {
 }
 
 function blockSeat(seat) {
-  if (seat.capacity) return maintenanceDialog(seat);
   const now = state.catalog.now;
   const localInput = stamp => new Date(stamp + 420 * minute).toISOString().slice(0, 16);
   dialog('Tạm ngưng ' + seat.id, '<form><label>Từ lúc<input type="datetime-local" name="start" value="' + localInput(now)
@@ -629,49 +612,6 @@ function blockSeat(seat) {
     toast('Đã lưu khung tạm ngưng.');
     void refreshAvailability();
     void refreshAgenda();
-  });
-}
-
-function maintenanceDialog(seat, defaults = {}) {
-  const now = state.catalog.now;
-  const local = stamp => new Date(stamp + 420 * minute).toISOString().slice(0, 16);
-  dialog('Bảo trì phòng ' + seat.id, '<form><label>Từ lúc<input type="datetime-local" name="start" required></label>'
-    + '<label>Đến lúc<input type="datetime-local" name="end" required></label><label>Lý do<textarea name="reason" maxlength="300" required></textarea></label>'
-    + '<p class="error" role="alert"></p><button class="button" type="submit">Xem lượt bị ảnh hưởng</button></form>');
-  const form = $('.modal form');
-  form.elements.start.value = local(defaults.starts ?? now);
-  form.elements.end.value = local(defaults.ends ?? now + 60 * minute);
-  form.elements.reason.value = defaults.reason || '';
-  modalForm(async data => {
-    const request = { seat_id: seat.id, reason: data.get('reason').trim(),
-      starts: Date.parse(data.get('start') + ':00+07:00'), ends: Date.parse(data.get('end') + ':00+07:00') };
-    const { affected } = await api('/api/room-maintenance', 'POST', { ...request, preview: true });
-    if (!form.isConnected || !modal.open) return;
-    dialog('Xử lý bảo trì · ' + seat.id, '<div class="notice"><strong>' + esc(request.reason) + '</strong><p>'
-      + period(request.starts, request.ends) + '</p></div><form id="maintenance-plan">'
-      + (affected.length ? affected.map(item => '<div class="notice"><p><strong>' + esc(item.name || item.guest || 'Lời mời đang giữ')
-        + '</strong> · ' + period(item.starts, item.ends) + (item.members ? ' · ' + item.members + ' người' : '') + '</p>'
-        + (item.status === 'active' ? '<p>Kết thúc lượt đang sử dụng trong Lịch sử dụng trước.</p>'
-          : '<label>Cách xử lý<select name="' + item.id + '" required><option value="">Chọn phương án</option>'
-            + item.alternatives.map(room => '<option value="' + esc(room.id) + '">' + esc(room.id) + ' · tối đa '
-              + room.capacity + ' người</option>').join('') + '<option value="cancel">Hủy lượt</option></select></label>') + '</div>').join('')
-        : '<p>Khung này không có lượt bị ảnh hưởng.</p>')
-      + '<p class="error" role="alert"></p><button class="button" type="submit"'
-      + (affected.some(item => item.status === 'active') ? ' disabled' : '') + '>Xác nhận bảo trì</button></form>'
-      + '<button id="maintenance-back" class="button secondary" type="button">Quay lại</button>');
-    $('#maintenance-back').onclick = () => maintenanceDialog(seat, request);
-    modalForm(async values => {
-      const result = await api('/api/room-maintenance', 'POST', { ...request, decisions: Object.fromEntries(values) });
-      modal.close();
-      toast('Đã lên lịch bảo trì và xử lý ' + result.processed + ' lượt.');
-      if (state.page === 'dieu-phoi') {
-        $('#agenda-date').value = zoneDate(request.starts);
-        $('#agenda-seat').value = seat.id;
-      }
-      void refreshAgenda();
-      void refreshAvailability();
-      void refreshDispatchQueue();
-    });
   });
 }
 
@@ -698,7 +638,8 @@ async function refreshDispatchQueue() {
         + (group.length ? group.map(item => '<article class="queue-item" data-queue-booking="' + item.id + '">'
           + '<div><strong>' + esc(item.seat_id) + ' · ' + esc(item.name) + '</strong>'
           + (item.student_code ? ' <span class="muted">(' + esc(item.student_code) + ')</span>' : '')
-          + '<p class="muted">' + period(item.starts, item.ends) + ' · Hạn check-in ' + time(item.checkin_deadline) + '</p></div>'
+          + '<p class="muted">' + period(item.starts, item.ends) + ' · Hạn check-in ' + time(item.checkin_deadline) + '</p>'
+          + (key === 'overdue' ? '<p class="muted">Tự giải phóng lúc ' + time(item.auto_release_at) + '</p>' : '') + '</div>'
           + '<button class="button secondary" type="button" data-queue-action="' + action + '">' + actionLabels[action]
           + '</button></article>').join('') : '<p class="muted">Chưa có lượt.</p>') + '</section>';
     }).join('');
@@ -897,9 +838,8 @@ function rescheduleDialog(item) {
     try {
       const { seats } = await api('/api/availability?' + new URLSearchParams({ starts, ends }));
       if (!form.isConnected || id !== request) return;
-      const candidates = seats.filter(candidate => (item.members ? candidate.capacity >= item.members : !candidate.capacity)
-        && (candidate.status === 'free' || (candidate.id === item.seat_id && candidate.status === 'reserved'
-          && starts < item.ends && ends > item.starts)));
+      const candidates = seats.filter(candidate => candidate.status === 'free' || (candidate.id === item.seat_id
+        && candidate.status === 'reserved' && starts < item.ends && ends > item.starts));
       seat.replaceChildren(...candidates.map(candidate => new Option(candidate.id, candidate.id)));
       if (candidates.some(candidate => candidate.id === previous)) seat.value = previous;
       if (!candidates.length) seat.add(new Option('Không còn ghế phù hợp', ''));
@@ -1049,19 +989,18 @@ window.addEventListener('offline', () => connection(false));
 $('#date').onchange = $('#duration').onchange = () => { populateTime(); void refreshAvailability(); };
 $('#start').onchange = $('#walk-duration').onchange = () => void refreshAvailability();
 $('#wait-button').onclick = () => joinWaitlist();
-function joinWaitlist(room) {
+function joinWaitlist() {
   const open = () => {
     const times = slot();
     if (!times) return;
-    const zoneId = room?.zone_id || state.zone || state.seats.find(seat => seat.id === state.seat)?.zone_id;
+    const zoneId = state.zone || state.seats.find(seat => seat.id === state.seat)?.zone_id;
     const zone = state.catalog.zones.find(item => item.id === zoneId);
     if (!zone) return;
-    dialog('Vào danh sách chờ', '<p>' + esc(room?.id || zone.name) + ' · ' + period(times.starts, times.ends)
-      + '</p><p>' + (room ? 'Nếu phòng trống muộn, bạn có thể được mời nhận phần thời gian còn lại.' : 'Thư viện sẽ thông báo khi giữ được chỗ phù hợp.')
-      + '</p><form>' + (room ? '<label>Số người<input name="members" type="number" min="1" max="' + room.capacity + '" value="2" required></label>' : '')
-      + '<p class="error" role="alert"></p><button class="button" type="submit">Tham gia danh sách chờ</button></form>');
-    modalForm(async data => {
-      await api('/api/personal/wait', 'POST', { ...times, zone_id: zone.id, ...(room ? { room_id: room.id, members: Number(data.get('members')) } : {}) });
+    dialog('Vào danh sách chờ', '<p>' + esc(zone.name) + ' · ' + period(times.starts, times.ends)
+      + '</p><p>Nếu có ghế trống, bạn có thể được mời nhận cả khung giờ hoặc phần thời gian còn đủ để đặt.</p>'
+      + '<form><p class="error" role="alert"></p><button class="button" type="submit">Tham gia danh sách chờ</button></form>');
+    modalForm(async () => {
+      await api('/api/personal/wait', 'POST', { ...times, zone_id: zone.id });
       modal.close();
       toast('Đã tham gia danh sách chờ.');
     });

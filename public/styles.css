@@ -76,8 +76,6 @@ input[type="checkbox"]{accent-color:var(--accent)}
 .plan .reserved{--state-bg:#f4d9a6;--state-ink:#63400e;--state-border:#dec083}
 .plan .active-state{--state-bg:#c8d9f6;--state-ink:#204778;--state-border:#9eb6da}
 .plan .blocked,.plan .closed{--state-bg:#bccad5;--state-ink:#303f50;--state-border:#96aabb}
-.plan-rooms{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:5px auto 0}
-.plan-rooms .seat{min-width:95px}
 .seat small{display:block;font-weight:550;font-size:10px;white-space:normal;line-height:1.2}
 .seat:hover{filter:brightness(.96)}
 .seat[aria-pressed="true"]{outline:2px solid var(--vermilion);outline-offset:1px}

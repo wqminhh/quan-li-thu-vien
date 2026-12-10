@@ -10,9 +10,10 @@ export function personalPanel(container, data, helpers) {
   container.innerHTML = '<details class="panel supplemental" open><summary>Danh sách chờ</summary><div class="records">'
     + (data.waitlist.length ? data.waitlist.map(item => '<article class="supplement-row"><strong>' + esc(item.seat_id || item.name)
       + '</strong><p>' + period(item.starts, item.ends) + '</p>'
-      + (item.state === 'offered' ? '<p>Xác nhận trước ' + time(item.hold_until) + '.</p>' : '<p>Đang chờ chỗ trống.</p>')
-      + '<div class="actions">' + (item.state === 'offered' ? button('confirm-wait', 'Xác nhận chỗ', item.id) : '')
-      + button('cancel-wait', 'Rời danh sách chờ', item.id) + '</div></article>').join('') : '<p class="muted">Bạn chưa tham gia danh sách chờ.</p>')
+      + (item.state === 'expired' ? '<p>Đã kết thúc · ' + esc(item.end_reason) + '</p>'
+        : (item.state === 'offered' ? '<p>Xác nhận trước ' + time(item.hold_until) + '.</p>' : '<p>Đang chờ chỗ trống.</p>')
+          + '<div class="actions">' + (item.state === 'offered' ? button('confirm-wait', 'Xác nhận chỗ', item.id) : '')
+          + button('cancel-wait', 'Rời danh sách chờ', item.id) + '</div>') + '</article>').join('') : '<p class="muted">Bạn chưa tham gia danh sách chờ.</p>')
     + '</div></details><details class="panel supplemental" open><summary>Chỗ yêu thích</summary><div class="actions">'
     + (favorites || '<p class="muted">Bạn chưa lưu chỗ yêu thích.</p>') + '</div></details>';
   container.onclick = async event => {

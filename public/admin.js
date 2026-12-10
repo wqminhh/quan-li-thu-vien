@@ -38,8 +38,6 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
         + '<div class="fields">' + input('x', 'Cột (0–11)', 'number', seat?.x ?? 0, 'min="0" max="11" required')
         + input('y', 'Hàng (0–11)', 'number', seat?.y ?? 0, 'min="0" max="11" required') + '</div>'
         + '<div class="check-fields">' + check('published', 'Đưa vào phục vụ', seat?.published) + '</div>'
-        + input('capacity', 'Sức chứa phòng nhóm (0 nếu là ghế)', 'number', seat?.capacity ?? 0, 'min="0" max="50" required')
-        + '<div class="check-fields">' + check('board', 'Bảng viết', seat?.board) + check('screen', 'Màn hình', seat?.screen) + '</div>'
         + (!existing ? '<p class="muted">Lưu chỗ, sau đó tải ảnh thật trước khi đưa vào phục vụ.</p>' : '')
         + save() + '</form>' + (existing ? uploader('seat', id, seat.photo) : '')
         + (existing && seat.published ? '<form data-qr="' + esc(id) + '">' + save('Tải mã QR check-in') + '</form>' : '');

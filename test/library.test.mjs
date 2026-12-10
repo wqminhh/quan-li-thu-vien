@@ -14,11 +14,6 @@ const end = time('10:00');
 const seed = 'ThuVien123!';
 const defaults = { starts: start, ends: end, seat_id: 'T1-A01' };
 
-function addTestRoom(library, id, x, capacity) {
-  library.db.prepare('INSERT INTO seats VALUES(?,2,?,3,0,0,0,NULL,1)').run(id, x);
-  library.db.prepare('INSERT INTO rooms VALUES(?,?,1,0)').run(id, capacity);
-}
-
 async function fixture(t, { disk = false, legacy = false, demo = true, serverOptions = {} } = {}) {
   const directory = disk ? mkdtempSync(join(tmpdir(), 'library-test-')) : null;
   const path = directory ? join(directory, 'test.sqlite') : ':memory:';
@@ -493,104 +488,159 @@ test('dữ liệu cũ chuyển lượt duyệt quá sớm còn hiệu lực về
   }
 });
 
-test('phòng nhóm giới hạn 120 phút mỗi ngày, 7 ngày đặt trước và chống đặt đồng thời', async t => {
+test('ghế cá nhân bỏ hạn mức theo ngày nhưng vẫn kiểm tra thời lượng, ngày và lịch trùng', async t => {
   const app = await fixture(t);
-  const [one,two,admin] = await Promise.all(['sinhvien','sinhvien2','admin'].map(app.login));
-  addTestRoom(app.library, 'T1-P01', 0, 6);
-  addTestRoom(app.library, 'T1-P02', 1, 8);
-  const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
-  const results = await Promise.all([app.book(one,room), app.book(two,room)]);
-  assert.deepEqual(results.map(result => result.status).sort(), [201,409]);
-  const winner = results[0].status === 201 ? one : two;
-  assert.equal((await app.book(winner, { ...room, seat_id: 'T1-P02' })).status, 409);
-  assert.equal((await app.book(winner, { ...room, starts: end, ends: time('11:00') })).status, 201);
-  const excess = await app.book(winner, { ...room, starts: time('11:00'), ends: time('11:30') });
-  assert.match(excess.body.error, /120 phút/);
-  assert.equal((await app.admin(admin, 'rules', { ...app.library.catalog().rules, advance_days: 14 })).status, 200);
-  const days = 24 * 60 * 60_000;
-  assert.equal((await app.book(winner, { ...room, starts: start + 7 * days, ends: end + 7 * days })).status, 201);
-  const far = await app.book(winner, { ...room, starts: start + 8 * days, ends: end + 8 * days });
-  assert.match(far.body.error, /7 ngày/);
+  const [student, staff, admin] = await Promise.all(['sinhvien','thuthu','admin'].map(app.login));
+  const morning = await app.book(student, { ...defaults, ends: time('12:00') });
+  assert.equal(morning.status, 201);
+  assert.equal((await app.book(student, { ...defaults, seat_id: 'T1-A02', starts: time('11:30'), ends: time('12:30') })).status, 409);
+  assert.equal((await app.book(student, { ...defaults, starts: time('12:00'), ends: time('14:00') })).status, 201);
+  assert.equal((await app.book(student, { ...defaults, starts: time('14:00'), ends: time('19:00') })).status, 400);
+  const day = 24 * 60 * 60_000;
+  assert.equal((await app.book(student, { ...defaults, starts: start + 8 * day, ends: end + 8 * day })).status, 400);
+  assert.equal((await app.book(student, { ...defaults, seat_id: 'T1-B01', members: 4 })).status, 400);
+  app.at('14:00');
+  assert.equal((await app.book(staff, { seat_id: 'T1-B01', kind: 'walkin', student_code: 'SV001', minutes: 60 })).status, 201);
+  assert.equal((await app.admin(admin, 'seat', { id: 'T1-P02', x: 0, y: 3, zone_id: 2, capacity: 6 })).status, 400);
+  assert.equal((await app.api('/room-maintenance', { method: 'POST', cookie: staff, body: { preview: true } })).status, 404);
 });
 
-test('phòng nhóm tự giải phóng tại hạn lưu và mời người chờ nhận phần giờ còn lại', async t => {
+test('ghế quá hạn tự giải phóng sau 5 phút và cấp phần giờ còn lại cho danh sách chờ', async t => {
   const app = await fixture(t);
-  const [one,two,staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
-  addTestRoom(app.library,'T1-P01',0,6);
-  const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
-  const reserved = await app.book(one,room);
-  assert.equal((await app.edit(staff,reserved.body.id,{action:'approve'})).status,200);
-  const waiting = await app.api('/personal/wait', { method:'POST', cookie:two,
-    body:{ starts:start, ends:end, room_id:room.seat_id, zone_id:2, members:5 } });
-  assert.equal(waiting.status,200);
-  const own = cookie => app.api('/personal',{cookie});
-  assert.equal((await own(two)).body.waitlist[0].state,'waiting');
-  app.at('09:14');
-  app.library.sweep();
-  assert.equal((await own(two)).body.waitlist[0].state,'waiting');
+  const [one, two, staff, admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
+  for (let index = 2; index <= 11; index++) {
+    const seat_id = 'T1-A' + String(index).padStart(2, '0');
+    assert.equal((await app.book(staff, { ...defaults, kind: 'block', seat_id })).status, 201);
+  }
+  const reserved = (await app.book(one)).body;
+  const personal = (cookie, action, body) => app.api('/personal/' + action, { method:'POST', cookie, body });
+  const own = async cookie => (await app.api('/personal', { cookie })).body;
+  assert.equal((await personal(two,'wait',{ starts:start, ends:end, zone_id:1 })).status, 200);
   app.at('09:15');
   app.library.sweep();
+  assert.equal((await own(two)).waitlist[0].state, 'waiting');
+  const queue = (await app.api('/dispatch-queue', { cookie:staff })).body[0];
+  assert.equal(queue.queue_group, 'overdue');
+  assert.equal(queue.auto_release_at, time('09:20'));
+  assert.equal((await own(staff)).notifications.find(item => item.title === 'Lượt đặt quá hạn check-in').booking_id, reserved.id);
+  app.at('09:19');
+  app.library.sweep();
+  assert.equal((await app.availability(defaults.seat_id, time('09:30'), end)).status, 'reserved');
+  app.at('09:20');
+  app.library.sweep();
   app.library.extras.waiting();
-  const expired = (await app.api('/bookings?mine=1',{cookie:one})).body[0];
-  assert.equal(expired.status,'expired');
-  assert.equal(expired.overdue,0);
-  assert.ok((await own(one)).body.notifications.some(n => n.title.includes('giải phóng phòng nhóm')));
-  const offer = (await own(two)).body.waitlist[0];
-  assert.equal(offer.state,'offered');
-  assert.equal(offer.starts,time('09:30'));
-  assert.equal(offer.ends,end);
-  assert.equal((await app.api('/personal/confirm-wait',{ method:'POST', cookie:two,body:{id:offer.id} })).status,200);
-  const actual = (await app.api('/bookings?mine=1',{cookie:two})).body[0];
-  assert.equal(actual.members,5);
-  assert.equal(actual.seat_id,room.seat_id);
-  assert.equal(actual.checkin_deadline,time('09:45'));
-});
-
-test('bảo trì phòng kiểm tra lại phương án, chuyển hoặc hủy nguyên tử và báo cho sinh viên', async t => {
-  const app = await fixture(t);
-  const [one,two,staff,admin] = await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
-  addTestRoom(app.library,'T1-P01',0,6);
-  addTestRoom(app.library,'T1-P02',1,4);
-  addTestRoom(app.library,'T1-P03',2,8);
-  const seat_id = 'T1-P01';
-  const first = (await app.book(one,{...defaults,seat_id,members:5})).body;
-  const second = (await app.book(two,{seat_id,members:3,starts:end,ends:time('11:00')})).body;
-  const body = { seat_id,starts:start,ends:time('11:00'),reason:'Máy lạnh cần sửa' };
-  const apply = (cookie, fields) => app.api('/room-maintenance',{method:'POST',cookie,body:{...body,...fields}});
-  assert.equal((await apply(one,{preview:true})).status,403);
-  const { affected } = (await apply(staff,{preview:true})).body;
-  assert.deepEqual(affected.map(item => item.id),[first.id,second.id]);
-  assert.deepEqual(affected[0].alternatives.map(item => item.id),['T1-P03']);
-  const conflict = await app.book(staff,{...defaults,seat_id:'T1-P03',kind:'block'});
-  const decisions = {[first.id]:'T1-P03',[second.id]:'cancel'};
-  assert.equal((await apply(staff,{decisions})).status,409);
-  assert.equal((await app.api('/bookings?mine=1',{cookie:one})).body[0].seat_id,seat_id);
-  assert.equal((await app.api('/bookings?mine=1',{cookie:two})).body[0].status,'reserved');
-  await app.edit(staff,conflict.body.id,{action:'cancel'});
-  assert.equal((await apply(staff,{decisions})).body.processed,2);
-  assert.equal((await app.api('/bookings?mine=1',{cookie:one})).body[0].seat_id,'T1-P03');
-  assert.equal((await app.api('/bookings?mine=1',{cookie:two})).body[0].status,'cancelled');
-  assert.equal((await app.availability(seat_id)).status,'blocked');
-  for (const [cookie,title] of [[one,'Đã chuyển phòng do bảo trì'],[two,'Đã hủy lượt do bảo trì']]) {
-    assert.ok((await app.api('/personal',{cookie})).body.notifications.some(n => n.title === title && n.detail.includes(body.reason)));
+  app.library.sweep();
+  assert.deepEqual((await app.api('/dispatch-queue', { cookie:staff })).body, []);
+  assert.equal((await app.api('/bookings?mine=1', { cookie:one })).body[0].status, 'expired');
+  assert.equal((await own(one)).notifications.filter(item => item.title === 'Đã tự giải phóng ghế do quá hạn check-in').length, 1);
+  for (const cookie of [staff, admin]) {
+    const { notifications } = await own(cookie);
+    assert.equal(notifications.find(item => item.title === 'Lượt đặt quá hạn check-in').booking_id, null);
+    assert.equal(notifications.filter(item => item.title === 'Đã tự giải phóng ghế quá hạn').length, 1);
   }
-  assert.ok((await app.api('/admin',{cookie:admin})).body.audit.some(item => item.action === 'maintenance'));
+  const offer = (await own(two)).waitlist[0];
+  assert.equal(offer.state, 'offered');
+  assert.equal(offer.starts, time('09:30'));
+  assert.equal(offer.ends, end);
+  assert.equal((await personal(two,'confirm-wait',{ id:offer.id })).status, 200);
+  assert.equal((await app.api('/bookings?mine=1', { cookie:two })).body[0].checkin_deadline, time('09:45'));
 });
 
-test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố và xuất CSV', async t => {
+test('danh sách chờ ghi lý do một lần khi phần giờ còn lại quá ngắn', async t => {
+  const app = await fixture(t);
+  const [student, staff] = await Promise.all(['sinhvien','thuthu'].map(app.login));
+  const ends = time('09:30');
+  for (let index = 1; index <= 11; index++) {
+    const seat_id = 'T1-A' + String(index).padStart(2, '0');
+    assert.equal((await app.book(staff, { ...defaults, ends, kind: 'block', seat_id })).status, 201);
+  }
+  assert.equal((await app.api('/personal/wait', { method:'POST', cookie:student,
+    body:{ starts:start, ends, zone_id:1 } })).status, 200);
+  app.at('09:15');
+  app.library.extras.waiting();
+  app.library.extras.waiting();
+  const { waitlist, notifications } = (await app.api('/personal', { cookie:student })).body;
+  assert.equal(waitlist[0].state, 'expired');
+  assert.match(waitlist[0].end_reason, /không đủ để đặt ghế/);
+  assert.equal(notifications.filter(item => item.title === 'Đã kết thúc lượt chờ ghế').length, 1);
+  assert.equal((await app.api('/personal/confirm-wait', { method:'POST', cookie:student,
+    body:{ id:waitlist[0].id } })).status, 404);
+});
+
+test('khởi động lại xử lý ngay lượt vắng mặt và cấp ghế chờ trước lần quét định kỳ', async t => {
+  const app = await fixture(t, { disk: true });
+  const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
+  for (let index = 2; index <= 11; index++) {
+    const seat_id = 'T1-A' + String(index).padStart(2, '0');
+    assert.equal((await app.book(staff, { ...defaults, kind:'block', seat_id })).status, 201);
+  }
+  const before = (await app.book(one)).body;
+  await app.api('/personal/wait', { method:'POST', cookie:two, body:{ starts:start, ends:end, zone_id:1 } });
+  const reopened = openLibrary(app.path, { clock: () => time('09:20') });
+  const restarted = makeServer(reopened, { sweepMs: 60_000 });
+  await new Promise(resolve => restarted.listen(0,'127.0.0.1',resolve));
+  try {
+    const status = reopened.db.prepare('SELECT status FROM bookings WHERE id=?').get(before.id).status;
+    const offer = reopened.extras.personal(reopened.viewer(two.split('=')[1])).waitlist[0];
+    assert.equal(status, 'expired');
+    assert.equal(offer.state, 'offered');
+    assert.equal(offer.starts, time('09:30'));
+    assert.deepEqual(reopened.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    await new Promise(resolve => restarted.close(resolve));
+    reopened.db.close();
+  }
+});
+
+test('nâng cấp ẩn phòng nhóm, giữ lịch sử và thông báo lượt bị hủy', async t => {
+  const app = await fixture(t, { disk:true, serverOptions:{ sweepMs:60_000 } });
+  const [student, other, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
+  const actor = cookie => app.library.viewer(cookie.split('=')[1]);
+  const db = app.library.db;
+  const room = 'T1-P01';
+  db.prepare('INSERT INTO seats VALUES(?,2,0,3,0,0,0,NULL,1)').run(room);
+  db.prepare('INSERT INTO rooms VALUES(?,6,1,0)').run(room);
+  const insert = db.prepare("INSERT INTO bookings(seat_id,user_id,kind,status,starts,ends,created,checkin_deadline) VALUES(?,?,'online',?,?,?,?,?)");
+  const future = insert.run(room, actor(student).id, 'reserved', start, end, time('08:00'), time('09:15')).lastInsertRowid;
+  const history = insert.run(room, actor(student).id, 'completed', time('08:00'), time('08:30'), time('08:00'), time('08:15')).lastInsertRowid;
+  db.prepare('INSERT INTO room_groups VALUES(?,?)').run(future, 3);
+  db.prepare('INSERT INTO room_groups VALUES(?,?)').run(history, 3);
+  db.prepare('INSERT INTO visits VALUES(?,?)').run(history, time('08:00'));
+  db.prepare("INSERT INTO audit(actor,booking_id,action,at) VALUES(?,?,'checkin',?)").run(actor(staff).id, history, time('08:00'));
+  db.prepare("INSERT INTO waitlist(user_id,zone_id,starts,ends,state,room_id,members) VALUES(?,2,?,?,'waiting',?,3)")
+    .run(actor(other).id, start, end, room);
+  const chair = (await app.book(student, { ...defaults, starts:end, ends:time('11:00') })).body;
+  const reopened = openLibrary(app.path, { clock: () => time('08:59') });
+  try {
+    const mine = reopened.history(actor(student), null, true);
+    assert.equal(mine.find(item => item.id === future).status, 'cancelled');
+    assert.equal(mine.find(item => item.id === history).status, 'completed');
+    assert.equal(mine.find(item => item.id === chair.id).status, 'reserved');
+    assert.equal(reopened.db.prepare('SELECT members FROM room_groups WHERE booking_id=?').get(history).members, 3);
+    assert.equal(reopened.db.prepare('SELECT COUNT(*) AS count FROM audit WHERE booking_id=?').get(history).count, 1);
+    assert.equal(reopened.available({ starts:start, ends:end }).seats.length, 33);
+    assert.equal(reopened.adminData(actor(staff)).seats.some(item => item.id === room), false);
+    assert.throws(() => reopened.booking(actor(student), { ...defaults, seat_id:room }), /chưa được đưa vào phục vụ/);
+    assert.equal(reopened.extras.report(actor(staff),'2026-12-07','2026-12-07').find(row => row.zone_id === 2 && row.hour === 8).used_minutes, 0);
+    assert.ok(reopened.extras.personal(actor(student)).notifications.some(item => item.title === 'Thư viện đã ngừng đặt phòng nhóm'));
+    assert.ok(reopened.extras.personal(actor(other)).notifications.some(item => item.title === 'Đã kết thúc chờ phòng nhóm'));
+    assert.deepEqual(reopened.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    reopened.db.close();
+  }
+});
+
+test('ghế cá nhân, QR hướng dẫn nhận chỗ tại quầy, báo sự cố và xuất CSV', async t => {
   const app = await fixture(t);
   const [one, two, staff] = await Promise.all(['sinhvien','sinhvien2','thuthu'].map(app.login));
-  const room = { ...defaults, seat_id: 'T1-P01', members: 4 };
-  addTestRoom(app.library, room.seat_id, 11, 6);
-  assert.equal((await app.availability(room.seat_id)).capacity, 6);
-  assert.equal((await app.book(one, { ...room, members: 7 })).status, 400);
-  const reserved = await app.book(one, room);
+  const seat = { ...defaults, seat_id: 'T1-B01' };
+  const reserved = await app.book(one, seat);
   assert.equal(reserved.status, 201);
-  const qr = await fetch(app.host + '/api/qr/' + room.seat_id, { method: 'POST', headers: { cookie: staff } });
+  const qr = await fetch(app.host + '/api/qr/' + seat.seat_id, { method: 'POST', headers: { cookie: staff } });
   assert.equal(qr.status, 200);
   assert.equal(qr.headers.get('content-type'), 'image/gif');
   assert.match(Buffer.from(await qr.arrayBuffer()).toString('ascii', 0, 6), /^GIF8[79]a$/);
-  const token = app.library.db.prepare('SELECT token FROM seat_qr WHERE seat_id=?').get(room.seat_id).token;
+  const token = app.library.db.prepare('SELECT token FROM seat_qr WHERE seat_id=?').get(seat.seat_id).token;
   const checkin = cookie => app.api('/check-in', { method: 'POST', cookie, body: { token } });
   assert.equal((await checkin(one)).status, 403);
   assert.equal((await app.edit(staff, reserved.body.id, { action: 'approve' })).status, 200);
@@ -599,9 +649,9 @@ test('phòng nhóm, QR hướng dẫn nhận chỗ tại quầy, báo sự cố 
   assert.equal((await checkin(two)).status, 403);
   assert.equal((await checkin(one)).status, 403);
   assert.equal((await app.edit(staff, reserved.body.id, { action: 'checkin' })).status, 409);
-  assert.equal((await app.availability(room.seat_id)).status, 'active');
+  assert.equal((await app.availability(seat.seat_id)).status, 'active');
   assert.equal((await app.api('/personal/issue', { method: 'POST', cookie: one, body: {
-    seat_id: room.seat_id, category: 'photo', detail: 'Ảnh cần cập nhật' } })).status, 200);
+    seat_id: seat.seat_id, category: 'photo', detail: 'Ảnh cần cập nhật' } })).status, 200);
   assert.equal((await app.api('/issues', { cookie: two })).status, 403);
   const issue = (await app.api('/issues', { cookie: staff })).body[0];
   assert.equal(issue.category, 'photo');

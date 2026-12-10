@@ -20,12 +20,8 @@ Vào **Điều phối → Thống kê sử dụng**, chọn ngày 08–09/12/202
 
 Số liệu demo là dữ liệu giả lập. Báo cáo lịch sử tính công suất theo giờ mở cửa, sơ đồ ghế đang công bố và lượt tạm ngưng trong dữ liệu hiện có. Chưa đo số thao tác với thủ thư thực tế hoặc làm nghiệm thu trên hạ tầng của trường.
 
-## Đặt và bảo trì phòng nhóm
+## Quá hạn và danh sách chờ ghế cá nhân
 
-Phòng nhóm dùng cùng giao dịch SQLite và quy tắc chống trùng với ghế. Hạn mức đặt online là 120 phút mỗi ngày cho một sinh viên trên tất cả phòng nhóm. Mốc đặt trước là 7 ngày hoặc ít hơn nếu thư viện cấu hình ngắn hơn. Phòng 501 vẫn dùng sơ đồ 33 ghế đã xác nhận. Phòng nhóm chỉ hiện khi quản trị công bố một phòng đã cấu hình.
+Tạo hai lượt 12:00–13:00 và 13:00–13:30, điền các ghế còn lại ở dãy A, rồi dùng tài khoản khác tham gia danh sách chờ cho cả hai khung. Với hạn check-in mặc định 15 phút, thủ thư thấy lượt đầu quá hạn lúc 12:15 và thời điểm tự giải phóng 12:20. Khi đồng hồ đến 12:20, ghế được giải phóng và người chờ có thể nhận 12:30–13:00. Lượt chờ khung 13:00–13:30 kết thúc với lý do phần còn lại không đủ thời lượng tối thiểu.
 
-Kịch bản demo dùng hai phòng nhóm giả lập. Sinh viên 1 đặt phòng 12:00–13:00 nhưng không đến. Sinh viên 2 vào danh sách chờ trước 12:00 và được mời lúc 12:15 để nhận 12:30–13:00. Sau khi nhận, lượt vẫn cần duyệt theo quy trình hiện tại. Tiếp theo, nhân viên lên lịch sửa máy lạnh trong khung đó, xem lượt bị ảnh hưởng và chọn phòng thay thế đủ sức chứa. Nếu lựa chọn đã bận, giao dịch từ chối và giữ các lượt cũ để nhân viên xem lại.
-
-Luồng phòng nhóm dùng thông báo trong web. Danh sách chờ theo phòng đã chọn, và phần giờ lẻ không đủ thời lượng tối thiểu sẽ không được mời. Nếu đang có người sử dụng phòng, thủ thư cần kết thúc lượt đang dùng trước khi khóa phòng.
-
-Kết quả cục bộ đạt 20/20 ca API. Các ca mới kiểm tra hai người tranh một phòng, hạn mức và mốc 7 ngày, tự giải phóng rồi mời nhận phần giờ còn lại, và ghi nhận bảo trì nguyên tử khi phương án bị xung đột. Chrome xác nhận luồng từ nút danh sách chờ đến chuyển phòng không cần tải lại trang, tạo ảnh `room-maintenance.png` trong `shots`.
+Ca API kiểm tra thông báo chỉ gửi một lần, danh sách chờ đủ hoặc thiếu thời gian, hơn 120 phút đặt ghế trong một ngày, giữ lịch sử phòng nhóm cũ và xử lý ngay lúc khởi động lại. Ca Chrome đóng luồng SSE trong lúc trạng thái thay đổi, rồi kiểm tra trình duyệt tải lại khi kết nối và chụp ảnh `seat-waitlist-expired.png`. Kết quả cục bộ đạt 22/22 ca API và luồng Chrome. Chưa thử trên hạ tầng trường.

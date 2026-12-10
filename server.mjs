@@ -46,6 +46,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
   const streams = new Set();
   const loginAttempts = new Map();
   const registration = studentRegistration(library, { mailGateway, mailKey });
+  refreshSchedule();
   let revision = library.revision();
   let lastHeartbeat = Date.now();
   let lastMail = 0;
@@ -56,11 +57,14 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
     revision = latest;
     for (const client of streams) client.write('event: change\ndata: ' + revision + '\n\n');
   }
+  function refreshSchedule() {
+    library.sweep();
+    library.extras.waiting();
+    library.extras.remind();
+  }
   const timer = setInterval(() => {
     try {
-      library.sweep();
-      library.extras.waiting();
-      library.extras.remind();
+      refreshSchedule();
       broadcast();
       if (mailGateway && !delivering && Date.now() - lastMail >= 3000) {
         lastMail = Date.now();
@@ -206,16 +210,10 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
         broadcast();
         return json(result, 201);
       }
-      if (pathname === '/api/room-maintenance' && method === 'POST') {
-        const body = await readJson(request);
-        const result = library.roomMaintenance(viewer, body);
-        if (!body.preview) library.extras.waiting();
-        broadcast();
-        return json(result);
-      }
       const booking = /^\/api\/bookings\/(\d+)$/.exec(pathname);
       if (booking && method === 'PATCH') {
         const result = library.editBooking(viewer, Number(booking[1]), await readJson(request));
+        library.extras.waiting();
         broadcast();
         return json(result);
       }
