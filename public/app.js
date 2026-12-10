@@ -430,20 +430,25 @@ function renderMap(error) {
   holder.setAttribute('aria-busy', String(state.loading));
   const button = (seat, placement = '') => '<button class="seat ' + stateClass(seat.status) + '" type="button" data-seat="' + esc(seat.id)
     + '" aria-label="' + esc(seat.id + ' · ' + labels[seat.status]) + '" aria-pressed="' + (seat.id === state.seat) + '"' + placement
-    + '><span>' + esc(placement ? seat.id.replace(/^T\d+-512-/, '').replace(/^T\d+-/, '') : seat.id) + '</span><small>' + labels[seat.status] + '</small></button>';
+    + '><span>' + esc(placement ? (state.space === 512 ? seat.id.replace(/^T\d+-512-/, '') : seat.id.replace(/^T\d+-/, '')) : seat.id) + '</span><small>' + labels[seat.status] + '</small></button>';
   if (!seats.length) {
     holder.innerHTML = '<div class="plan empty">' + esc(error || (state.last ? 'Không có chỗ phù hợp với bộ lọc.' : 'Không có khung giờ để xem chỗ.')) + '</div>';
   } else if (state.view === 'list') {
     holder.innerHTML = '<div class="seat-list">' + seats.map(seat => button(seat)).join('') + '</div>';
   } else if (state.space === 512) {
-    holder.innerHTML = '<div class="plan canteen-plan"><div class="canteen-window">Cửa sổ</div>'
-      + '<div class="canteen-window-seats">' + seats.filter(seat => seat.y < 3).sort((a,b)=>a.y-b.y || a.x-b.x).map(seat => button(seat)).join('') + '</div>'
-      + '<div class="canteen-tables">' + Array.from({length:6},(_,index) =>
-        '<div class="canteen-table"><div class="canteen-table-seats">' + seats.filter(seat => seat.y >= 3 && Math.floor(seat.x/4)===index%3
-          && Math.floor((seat.y-3)/3)===Math.floor(index/3))
-          .sort((a,b)=>a.y-b.y || a.x-b.x).map(seat => button(seat)).join('') + '</div>'
-          + '<span>Bàn ' + (index+1) + '</span></div>').join('') + '</div>'
-      + '<div class="canteen-door">Cửa ra vào</div></div>';
+    holder.innerHTML = '<div class="plan room-plan canteen-plan"><p class="room-scroll-hint">Vuốt ngang để xem hết các chỗ ngồi</p>'
+      + '<div class="room-scroll" role="region" aria-label="Sơ đồ Phòng căn tin 512" tabindex="0">'
+      + '<div class="canteen-room"><div class="room-wall">Cửa sổ · Dãy W</div>'
+      + '<div class="canteen-window-seats">' + seats.filter(seat => seat.y < 3).sort((a,b)=>a.y-b.y || a.x-b.x).map(seat => button(seat, ' data-room-seat="512"')).join('') + '</div>'
+      + '<div class="canteen-tables">' + Array.from({length:6},(_,index) => {
+        const places = seats.filter(seat => seat.y >= 3 && Math.floor(seat.x/4)===index%3
+          && Math.floor((seat.y-3)/3)===Math.floor(index/3)).sort((a,b)=>a.y-b.y || a.x-b.x);
+        return '<div class="canteen-table" aria-label="Bàn ' + (index+1) + '"><div class="canteen-table-seats">'
+          + places.slice(0,2).map(seat => button(seat, ' data-room-seat="512"')).join('') + '<div class="canteen-table-surface">Bàn ' + (index+1) + '</div>'
+          + places.slice(2).map(seat => button(seat, ' data-room-seat="512"')).join('') + '</div></div>';
+      }).join('') + '</div>'
+      + '<div class="canteen-door">' + icon('door') + ' Cửa ra vào</div></div></div></div>';
+    if (horizontalOffset !== undefined) holder.querySelector('.room-scroll').scrollLeft = horizontalOffset;
   } else if (state.space === 501 && state.catalog.roomLayout) {
     const columns = Math.max(11, ...seats.map(seat => seat.x + 1));
     const row = y => y ? y + 2 : 1;

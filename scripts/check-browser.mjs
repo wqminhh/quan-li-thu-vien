@@ -451,13 +451,23 @@ try {
   await secondSession.evaluate("document.querySelector('#space').value='512'; document.querySelector('#space').dispatchEvent(new Event('change'))");
   await secondSession.until('document.querySelectorAll(".canteen-plan [data-seat]").length === 35', 'sơ đồ Phòng 512');
   assert.equal(await secondSession.evaluate('document.querySelectorAll(".canteen-table").length'),6);
+  assert.equal(await secondSession.evaluate(`document.querySelector('[data-seat="T1-512-T01-1"] span').textContent`), 'T01-1');
   await secondSession.evaluate('document.querySelector(".canteen-plan").scrollIntoView({block:"start"})');
   await secondSession.screenshot('canteen-512.png');
   await secondSession.click('nav [data-page="dung-cu"]');
   await secondSession.until('document.querySelector("#equipment-request")?.textContent.includes("Gửi yêu cầu")', 'trang mượn dụng cụ sinh viên');
+  await secondSession.screenshot('equipment-student.png');
   await admin.click('nav [data-page="dung-cu"]');
   await admin.until('document.querySelector("#equipment-item")?.textContent.includes("Thêm dụng cụ")', 'quản trị dụng cụ');
   await admin.screenshot('equipment-admin.png');
+  await mobile.click('nav [data-page="dat-cho"]');
+  await mobile.evaluate("document.querySelector('#space').value='512'; document.querySelector('#space').dispatchEvent(new Event('change'))");
+  await mobile.until('document.querySelectorAll(".canteen-plan [data-seat]").length === 35', 'sơ đồ Phòng 512 trên điện thoại');
+  await mobile.screenshot('canteen-512-mobile.png');
+  await loginReader(mobile, '21234567890');
+  await mobile.click('nav [data-page="dung-cu"]');
+  await mobile.until('document.querySelector("#equipment-request")?.textContent.includes("Gửi yêu cầu")', 'mượn dụng cụ trên điện thoại');
+  await mobile.screenshot('equipment-student-mobile.png');
 
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
