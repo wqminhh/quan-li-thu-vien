@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   student_code TEXT UNIQUE,
-  role TEXT NOT NULL CHECK(role IN ('student','staff','admin')),
+  role TEXT NOT NULL CHECK(role IN ('student','staff','admin','technical')),
   password TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1
 );
@@ -176,19 +176,21 @@ CREATE TABLE IF NOT EXISTS equipment_loans (
   state TEXT NOT NULL CHECK(state IN ('requested','approved','handed','returned','cancelled')),
   created INTEGER NOT NULL, handed_at INTEGER, returned_at INTEGER, return_note TEXT
 );
-CREATE TRIGGER IF NOT EXISTS equipment_no_overlap_insert BEFORE INSERT ON equipment_loans
+DROP TRIGGER IF EXISTS equipment_no_overlap_insert;
+CREATE TRIGGER equipment_no_overlap_insert BEFORE INSERT ON equipment_loans
 WHEN NEW.state IN ('requested','approved','handed')
 BEGIN
   SELECT RAISE(ABORT,'equipment_overlap') WHERE EXISTS (
-    SELECT 1 FROM equipment_loans WHERE item_id=NEW.item_id AND state IN ('requested','approved','handed')
-    AND starts<NEW.ends AND ends>NEW.starts);
+    SELECT 1 FROM equipment_loans WHERE item_id=NEW.item_id
+    AND (state='handed' OR (state IN ('requested','approved') AND starts<NEW.ends AND ends>NEW.starts)));
 END;
-CREATE TRIGGER IF NOT EXISTS equipment_no_overlap_update BEFORE UPDATE ON equipment_loans
+DROP TRIGGER IF EXISTS equipment_no_overlap_update;
+CREATE TRIGGER equipment_no_overlap_update BEFORE UPDATE ON equipment_loans
 WHEN NEW.state IN ('requested','approved','handed')
 BEGIN
   SELECT RAISE(ABORT,'equipment_overlap') WHERE EXISTS (
     SELECT 1 FROM equipment_loans WHERE id<>OLD.id AND item_id=NEW.item_id
-    AND state IN ('requested','approved','handed') AND starts<NEW.ends AND ends>NEW.starts);
+    AND (state='handed' OR (state IN ('requested','approved') AND starts<NEW.ends AND ends>NEW.starts)));
 END;
 CREATE TABLE IF NOT EXISTS equipment_audit (
   id INTEGER PRIMARY KEY, actor INTEGER NOT NULL REFERENCES users(id),

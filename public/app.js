@@ -125,7 +125,7 @@ function signIn(after, mode = 'login', email = '') {
     + (config?.enabled ? '<p class="auth-switch">' + (signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?')
       + ' <button id="switch-auth" type="button">' + (signup ? 'Đăng nhập' : 'Đăng ký') + '</button></p>' : '')
     + (!signup && state.catalog?.demo ? '<details class="auth-demo"><summary>Dùng tài khoản thử</summary><div class="demo-logins">'
-      + [['sinhvien', 'Sinh viên'], ['sinhvien2', 'Sinh viên 2'], ['thuthu', 'Thủ thư'], ['admin', 'Quản trị']]
+      + [['sinhvien', 'Sinh viên'], ['sinhvien2', 'Sinh viên 2'], ['thuthu', 'Thủ thư'], ['kythuat', 'Phòng kỹ thuật'], ['admin', 'Quản trị']]
         .map(([key, text]) => '<button class="button secondary" type="button" data-demo="' + key + '">' + text + '</button>').join('') + '</div></details>' : ''));
   const form = $('.auth-form');
   form.elements.email.value = email;
@@ -191,7 +191,7 @@ $('#account').onclick = () => {
 };
 
 function showProfile(user, draftName = user.name) {
-  const roles = { student: 'Sinh viên', staff: 'Thủ thư', admin: 'Quản trị viên' };
+  const roles = { student: 'Sinh viên', staff: 'Thủ thư', technical: 'Phòng kỹ thuật', admin: 'Quản trị viên' };
   dialog('Thông tin cá nhân', '<dl class="profile-info"><dt>Email đăng nhập</dt><dd>' + esc(user.email)
     + '</dd><dt>Vai trò</dt><dd>' + roles[user.role] + '</dd>'
     + (user.student_code ? '<dt>Mã tra cứu tại quầy</dt><dd>' + esc(user.student_code) + '</dd>' : '') + '</dl>'
@@ -291,8 +291,10 @@ function renderAccount(user) {
 
 function renderSessionControls() {
   const { viewer, registration } = state.catalog;
-  $('[data-page="dieu-phoi"]').hidden = !viewer || viewer.role === 'student';
-  $('[data-page="quan-tri"]').hidden = !viewer || viewer.role === 'student';
+  $('[data-page="dieu-phoi"]').hidden = !viewer || !['staff','admin'].includes(viewer.role);
+  $('[data-page="quan-tri"]').hidden = !viewer || !['staff','admin'].includes(viewer.role);
+  $('[data-page="dat-cho"]').hidden = viewer?.role === 'technical';
+  $('[data-page="cho-cua-toi"]').hidden = viewer?.role === 'technical';
   renderAccount(viewer);
   $('#notifications').hidden = !viewer;
   $('#register').hidden = Boolean(viewer) || !registration?.enabled;
@@ -915,8 +917,9 @@ function route() {
   const params = new URLSearchParams(query);
   const qr = /^check-in=([a-f0-9]{40})$/.exec(page);
   if (!(page in pages)) page = 'dat-cho';
-  if (page === 'dieu-phoi' && (!user || user.role === 'student')) page = 'dat-cho';
-  if (page === 'quan-tri' && (!user || user.role === 'student')) page = 'dat-cho';
+  if (page === 'dieu-phoi' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
+  if (page === 'quan-tri' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
+  if (user?.role === 'technical' && ['dat-cho','cho-cua-toi'].includes(page)) page = 'dung-cu';
   state.page = page;
   state.agendaTarget = page === 'dieu-phoi' ? Number(params.get('booking')) : null;
   state.requests++;
@@ -1023,7 +1026,7 @@ function queueRefresh() {
   refreshTimer = setTimeout(async () => {
     try {
       await loadCatalog();
-      if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || state.catalog.viewer.role === 'student'))) route();
+      if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || !['staff','admin'].includes(state.catalog.viewer.role)))) route();
       await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal(), refreshDispatchQueue()]);
       if (state.page==='dung-cu') void showEquipment($('#other-page'),{api,esc,toast,viewer:state.catalog.viewer,time,dateLabel});
     } catch (error) {

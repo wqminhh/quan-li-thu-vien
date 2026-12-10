@@ -51,12 +51,31 @@ export function validateStudentPassword(password, confirmation) {
   requireValue(typeof password === 'string' && /^[0-9]{8,256}$/.test(password), 'Mật khẩu phải gồm từ 8 đến 256 chữ số.');
   requireValue(password === confirmation, 'Mật khẩu nhập lại chưa khớp.');
 }
-const staff = user => user && user.role !== 'student';
+const staff = user => user && ['staff','admin'].includes(user.role);
 
 export function openLibrary(path, { demo = false, adminEmail, adminPassword, clock = Date.now } = {}) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  // SQLite cannot alter a CHECK constraint. Rebuild users once, preserving IDs and
+  // every reference from sessions, bookings, notifications and audit records.
+  if (!db.prepare("SELECT sql FROM sqlite_schema WHERE name='users'").get().sql.includes("'technical'")) {
+    db.exec('PRAGMA foreign_keys=OFF');
+    try {
+      db.exec(`BEGIN IMMEDIATE;
+        CREATE TABLE users_with_technical (
+          id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+          student_code TEXT UNIQUE,
+          role TEXT NOT NULL CHECK(role IN ('student','staff','admin','technical')),
+          password TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1
+        );
+        INSERT INTO users_with_technical SELECT * FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_with_technical RENAME TO users;
+        COMMIT;`);
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('User role migration broke a reference.');
+    } finally { db.exec('PRAGMA foreign_keys=ON'); }
+  }
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
@@ -248,7 +267,10 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       saveUser('sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student', 'ThuVien123!');
       saveUser('thuthu@thu-vien.example', 'Lê Thu Hà', null, 'staff', 'ThuVien123!');
       saveUser('admin@thu-vien.example', 'Quản trị thư viện', null, 'admin', 'ThuVien123!');
+      saveUser('kythuat@thu-vien.example', 'Nhân viên phòng kỹ thuật', null, 'technical', 'ThuVien123!');
     }
+    if (demo && !get("SELECT id FROM users WHERE email='kythuat@thu-vien.example'"))
+      saveUser('kythuat@thu-vien.example', 'Nhân viên phòng kỹ thuật', null, 'technical', 'ThuVien123!');
     if (!demo && adminEmail && !get('SELECT id FROM users WHERE role=?', 'admin')) {
       saveUser(adminEmail.toLowerCase().trim(), 'Quản trị thư viện', null, 'admin', adminPassword || '');
     }
@@ -454,6 +476,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     requireValue(actor, 'Đăng nhập để tiếp tục.', 401);
     const kind = body.kind || 'online';
     requireValue(['online','walkin','block'].includes(kind), 'Loại lượt không hợp lệ.');
+    requireValue(actor.role !== 'technical','Phòng kỹ thuật không có quyền đặt chỗ ngồi.',403);
     requireValue(kind === 'online' || staff(actor), 'Bạn không có quyền điều phối.', 403);
     const seat = liveSeat(clean(body.seat_id));
     requireValue(seat, 'Chỗ này chưa được đưa vào phục vụ.', 404);
@@ -735,7 +758,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
           break;
         }
         case 'account': {
-          requireValue(['student', 'staff', 'admin'].includes(body.role), 'Chọn vai trò hợp lệ.');
+          requireValue(['student', 'staff', 'admin', 'technical'].includes(body.role), 'Chọn vai trò hợp lệ.');
           if (body.id) {
             requireValue(integer(body.id, 1, Number.MAX_SAFE_INTEGER) && body.id !== actor.id, 'Không thể sửa trạng thái tài khoản đang đăng nhập.');
             run('UPDATE users SET enabled=?,role=? WHERE id=?', flag(body.enabled), body.role, body.id);

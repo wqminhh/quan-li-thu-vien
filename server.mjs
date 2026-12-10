@@ -253,7 +253,7 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
       }
       const upload = /^\/api\/upload\/(seat|zone)\/([A-Z0-9-]+)$/.exec(pathname);
       if (upload && method === 'PUT') {
-        if (!viewer || viewer.role === 'student') throw new Problem(403, 'Chỉ nhân viên có quyền tải ảnh.');
+        if (!viewer || !['staff','admin'].includes(viewer.role)) throw new Problem(403, 'Chỉ nhân viên thư viện có quyền tải ảnh ghế.');
         const result = library.upload(viewer, upload[1], upload[2], request.headers['content-type'], await readBody(request, 5_000_000));
         broadcast();
         return json(result, 201);

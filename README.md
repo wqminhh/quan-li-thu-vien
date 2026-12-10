@@ -38,6 +38,7 @@ Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Lần đầu chạy, máy c
 | Sinh viên | `sinhvien@thu-vien.example` | `SV001` |
 | Sinh viên 2 | `sinhvien2@thu-vien.example` | `SV002` |
 | Thủ thư | `thuthu@thu-vien.example` | |
+| Phòng kỹ thuật | `kythuat@thu-vien.example` | |
 | Quản trị viên | `admin@thu-vien.example` | |
 
 Mật khẩu mẫu là `ThuVien123!`. Trong hộp **Đăng nhập**, mở **Dùng tài khoản thử** và chọn vai trò để vào ngay.
@@ -68,8 +69,9 @@ Khi nâng cấp SQLite, hệ thống điền hạn còn thiếu theo cấu hình
 - **Phòng 501** giữ 33 ghế đang sử dụng, gồm A01–A11 sát cửa sổ và B01–B22 trong phòng. **Phòng căn tin 512** có sơ đồ thử theo bản phác thảo, gồm 11 chỗ dọc cửa sổ mang mã `T1-512-W01` đến `W11`, và 24 chỗ quanh sáu bàn mang mã `T1-512-T01-1` đến `T06-4`. Đây là 35 vị trí tạm tính. Bố trí, số lượng và mã cần đối chiếu tại phòng trước khi đưa vào vận hành thật.
 - Sinh viên chọn phòng trước khi xem sơ đồ, sau đó chọn từng ghế. Hai người được đặt hai ghế khác nhau cùng giờ. Thủ thư lọc hàng đợi và lịch theo phòng. Trên trang Điều phối, nút **Tạm ngưng phòng** hiển thị các lượt bị ảnh hưởng, cho nhân viên chuyển sang ghế ở phòng khác hoặc hủy và thông báo. Nếu có người đang sử dụng, cần kết thúc lượt đó trước khi tạm ngưng.
 - Quản trị viên vào **Quản trị → Phòng** để đổi tên, kiểu sơ đồ và trạng thái phục vụ. Tại **Chỗ ngồi và ảnh**, sửa vị trí, khu và ảnh ghế. Để đổi mã ghế đã công bố, ẩn mã cũ sau khi xử lý hết lượt tương lai rồi tạo ghế với mã mới để giữ lịch sử mã cũ. Ghế mới cần tải ảnh thật trước khi công bố. Tại **Khu vực và ảnh**, chọn phòng cho khu và tải ảnh tổng quan. Các ảnh chưa được cung cấp để thay có thể tải lên từ các màn hình này. Sơ đồ 512 là sơ đồ vị trí dựa trên bản vẽ của người dùng.
-- **Mượn dụng cụ** nằm trong menu riêng. Dữ liệu demo có dây HDMI và bút bảng, được ghi rõ là minh họa. Quản trị viên thêm loại và từng món có mã tài sản, nơi nhận trả, ghi chú và ảnh. Tiện ích gắn cố định với phòng không nằm trong danh mục có thể mượn. Sinh viên gửi yêu cầu gắn với lượt đặt ghế. Quản trị viên có thể bật yêu cầu mượn riêng tại trang này.
-- Thủ thư duyệt, xác nhận giao, nhận lại, ghi chú tình trạng và tạm ngưng món hỏng. Mỗi món chỉ có một lượt giữ hoặc giao trong các khoảng giao nhau. Lượt mượn gắn với lượt đặt ghế sẽ tự hủy nếu lượt ghế không còn hiệu lực trước lúc giao. Thông báo quá hạn trả được tạo khi máy chủ quét nền. Lịch sử thao tác giao và trả nằm trong bảng `equipment_audit`.
+- **Mượn dụng cụ** hiển thị theo loại với số món có thể mượn ngay / tổng số đang phục vụ. Dữ liệu demo có 3 ổ sạc, 2 mic, 3 dây HDMI và 4 bút bảng; đây là số lượng minh họa cần đối chiếu với Phòng kỹ thuật. Sinh viên bấm **Gửi yêu cầu mượn** trên loại dụng cụ; hệ thống tự giữ một món còn trống trong 2 giờ kể từ lúc gửi và báo cho nhân viên kỹ thuật. Không cần có lượt đặt ghế. Mỗi món vẫn có mã tài sản riêng để tránh mượn trùng.
+- Nhân viên **Phòng kỹ thuật** duyệt yêu cầu, xác nhận giao, nhận lại, ghi chú tình trạng, tạm ngưng món hỏng, thêm loại hoặc tài sản và tải ảnh. Vai trò này không được xem lịch cá nhân của sinh viên, đặt, duyệt hay điều phối ghế. Thủ thư chỉ xử lý chỗ ngồi. Quản trị viên có cả hai nhóm quyền. Thông báo gần hạn và quá hạn trả được tạo khi máy chủ quét nền. Lịch sử bàn giao nằm trong `equipment_audit`.
+- Khi nâng cấp SQLite, bảng `users` được tạo lại với quyền `technical`, giữ nguyên ID tài khoản và các bản ghi phụ thuộc. Ở chế độ demo, tài khoản `kythuat@thu-vien.example` được thêm nếu chưa tồn tại. Nên sao lưu cơ sở dữ liệu trước khi nâng cấp.
 - Khi nâng cấp dữ liệu cũ, hệ thống tạo hai phòng mới, gắn các khu hiện có với Phòng 501 và giữ nguyên bảng ghế, lượt đặt, tài khoản, thông báo và lịch sử. Các bảng dụng cụ được thêm vào SQLite. Nên sao lưu SQLite bằng công cụ backup trước khi nâng cấp.
 
 ## Cấu hình triển khai

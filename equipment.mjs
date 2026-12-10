@@ -24,12 +24,19 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     run('INSERT OR IGNORE INTO notifications(user_id,event_key,title,detail,created) VALUES(?,?,?,?,?)',
       user,key,title,detail,clock());
   }
+  const operator = actor => actor && ['technical','admin'].includes(actor.role);
   function list(actor) {
     requireValue(actor,'Đăng nhập để xem dụng cụ.',401);
-    const staff=actor.role!=='student';
+    const staff=operator(actor);
     return {
       settings: get('SELECT * FROM equipment_settings WHERE id=1'),
-      types: all('SELECT * FROM equipment_types ORDER BY name'),
+      types: all(`SELECT t.*, COUNT(i.id) AS total,
+        SUM(CASE WHEN i.state='ready' AND NOT EXISTS (
+          SELECT 1 FROM equipment_loans l WHERE l.item_id=i.id
+          AND (l.state='handed' OR (l.state IN ('requested','approved') AND l.starts<? AND l.ends>?))
+        ) THEN 1 ELSE 0 END) AS available
+        FROM equipment_types t LEFT JOIN equipment_items i ON i.type_id=t.id AND i.state<>'retired'
+        WHERE t.fixed=0 GROUP BY t.id ORDER BY t.name`,clock()+1,clock()),
       items: all(`SELECT i.*,t.name,t.fixed FROM equipment_items i JOIN equipment_types t ON t.id=i.type_id
         WHERE t.fixed=0 AND (i.state<>'retired' OR ?=1) ORDER BY i.id`,Number(staff)),
       loans: staff ? all(`SELECT l.*,i.type_id,t.name,u.name AS student_name,u.student_code
@@ -41,9 +48,10 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     };
   }
   function configure(actor, body) {
-    requireValue(actor?.role==='admin','Chỉ quản trị viên có quyền quản lý dụng cụ.',403);
+    requireValue(operator(actor),'Chỉ phòng kỹ thuật hoặc quản trị viên có quyền quản lý dụng cụ.',403);
     return transaction(() => {
       if (body.type==='settings') {
+        requireValue(actor.role==='admin','Chỉ quản trị viên được đổi quy định mượn.',403);
         requireValue(body.allow_standalone===0 || body.allow_standalone===1,'Cấu hình không hợp lệ.');
         run('UPDATE equipment_settings SET allow_standalone=? WHERE id=1',body.allow_standalone);
       } else if (body.type==='category') {
@@ -73,10 +81,18 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     requireValue(actor?.role==='student','Chỉ sinh viên có thể yêu cầu mượn dụng cụ.',403);
     const now=clock();
     return transaction(() => {
-      const item=get(`SELECT i.*,t.fixed FROM equipment_items i JOIN equipment_types t ON t.id=i.type_id WHERE i.id=?`,body.item_id);
+      const quick=body.type_id!=null;
+      const item=quick?get(`SELECT i.*,t.fixed FROM equipment_items i JOIN equipment_types t ON t.id=i.type_id
+        WHERE t.id=? AND t.fixed=0 AND i.state='ready' AND NOT EXISTS (
+          SELECT 1 FROM equipment_loans l WHERE l.item_id=i.id
+          AND (l.state='handed' OR (l.state IN ('requested','approved') AND l.starts<? AND l.ends>?))) ORDER BY i.id LIMIT 1`,
+        body.type_id,now+2*60*60_000,now)
+        :get(`SELECT i.*,t.fixed FROM equipment_items i JOIN equipment_types t ON t.id=i.type_id WHERE i.id=?`,body.item_id);
       requireValue(item && item.state==='ready' && !item.fixed,'Dụng cụ chưa sẵn sàng.',409);
-      let starts=body.starts,ends=body.ends,bookingId=null;
-      if (body.booking_id != null) {
+      let starts=quick?now:body.starts,ends=quick?now+2*60*60_000:body.ends,bookingId=null;
+      if (quick) {
+        requireValue(Number.isInteger(body.type_id),'Loại dụng cụ không hợp lệ.');
+      } else if (body.booking_id != null) {
         const booking=get("SELECT * FROM bookings WHERE id=? AND user_id=? AND status IN ('reserved','active')",
           body.booking_id,actor.id);
         requireValue(booking,'Không tìm thấy lượt đặt chỗ hợp lệ.',404);
@@ -91,7 +107,9 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
       requireValue(ends>now,'Khung mượn đã kết thúc.',409);
       const id=run(`INSERT INTO equipment_loans(item_id,user_id,booking_id,starts,ends,state,created)
         VALUES(?,?,?,?,?,'requested',?)`,item.id,actor.id,bookingId,starts,ends,now).lastInsertRowid;
-      notify(actor.id,'equipment-request-'+id,'Đã gửi yêu cầu mượn',item.id+' · Chờ thủ thư duyệt.');
+      notify(actor.id,'equipment-request-'+id,'Đã gửi yêu cầu mượn',item.id+' · Chờ phòng kỹ thuật duyệt.');
+      for (const recipient of all("SELECT id FROM users WHERE enabled=1 AND role='technical'"))
+        notify(recipient.id,'equipment-new-'+id,'Yêu cầu mượn mới',item.id+' · Yêu cầu #'+id+' cần xử lý.');
       change();
       return get('SELECT * FROM equipment_loans WHERE id=?',id);
     });
@@ -100,8 +118,8 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     requireValue(actor,'Đăng nhập để tiếp tục.',401);
     return transaction(() => {
       const before=get('SELECT * FROM equipment_loans WHERE id=?',body.id);
-      requireValue(before && (actor.role!=='student' || before.user_id===actor.id),'Không tìm thấy lượt mượn.',404);
-      const staff=actor.role!=='student';
+      const staff=operator(actor);
+      requireValue(before && (staff || (actor.role==='student' && before.user_id===actor.id)),'Không tìm thấy lượt mượn.',404);
       const now=clock();
       const transitions={
         approve:['requested','approved'], hand:['approved','handed'], return:['handed','returned'],
@@ -131,7 +149,7 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     });
   }
   function setState(actor, body) {
-    requireValue(actor?.role!=='student' && actor,'Chỉ nhân viên có quyền xử lý dụng cụ.',403);
+    requireValue(operator(actor),'Chỉ phòng kỹ thuật có quyền xử lý dụng cụ.',403);
     requireValue(['ready','maintenance','retired'].includes(body.state),'Trạng thái không hợp lệ.');
     return transaction(() => {
       const item=get('SELECT * FROM equipment_items WHERE id=?',body.id);
@@ -145,6 +163,12 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
   }
   function sweep() {
     const now=clock();
+    for (const loan of all("SELECT id,user_id,item_id FROM equipment_loans WHERE state IN ('requested','approved') AND ends<=?",now)) {
+      run("UPDATE equipment_loans SET state='cancelled' WHERE id=?",loan.id);
+      notify(loan.user_id,'equipment-window-ended-'+loan.id,'Yêu cầu mượn đã kết thúc',
+        loan.item_id+' · Khung mượn đã hết trước khi bàn giao.');
+      change();
+    }
     for (const loan of all(`SELECT l.* FROM equipment_loans l JOIN bookings b ON b.id=l.booking_id
       WHERE l.state IN ('requested','approved') AND b.status NOT IN ('reserved','active')`)) {
       run("UPDATE equipment_loans SET state='cancelled' WHERE id=?",loan.id);
@@ -159,14 +183,14 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
     }
     for (const loan of all("SELECT id,user_id,item_id,ends FROM equipment_loans WHERE state='handed' AND ends<=?",now)) {
       notify(loan.user_id,'equipment-overdue-'+loan.id,'Dụng cụ quá hạn trả',loan.item_id+' · Vui lòng trả tại quầy.');
-      for (const recipient of all("SELECT id FROM users WHERE enabled=1 AND role IN ('staff','admin')")) {
+      for (const recipient of all("SELECT id FROM users WHERE enabled=1 AND role IN ('technical','admin')")) {
         notify(recipient.id,'equipment-staff-overdue-'+loan.id,'Dụng cụ quá hạn trả',
           loan.item_id+' · Kiểm tra lượt mượn #'+loan.id+'.');
       }
     }
   }
   function photo(actor,id,mime,content) {
-    requireValue(actor?.role!=='student' && actor,'Chỉ nhân viên có quyền tải ảnh dụng cụ.',403);
+    requireValue(operator(actor),'Chỉ phòng kỹ thuật có quyền tải ảnh dụng cụ.',403);
     requireValue(['image/jpeg','image/png','image/webp'].includes(mime) && content.length>0 && content.length<=5_000_000,
       'Ảnh phải là JPEG, PNG hoặc WebP, tối đa 5 MB.');
     return transaction(() => {
@@ -180,9 +204,17 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
       return {photo:'/media/'+key};
     });
   }
-  if (demo && !get('SELECT 1 FROM equipment_types LIMIT 1')) {
-    run("INSERT INTO equipment_types(name,fixed) VALUES('Dây HDMI',0),('Bút bảng',0)");
-    run("INSERT INTO equipment_items(id,type_id,location,note) VALUES('DEMO-HDMI-01',1,'Quầy thủ thư','Dữ liệu minh họa'),('DEMO-BUT-01',2,'Quầy thủ thư','Dữ liệu minh họa')");
+  if (demo) {
+    for (const [name,prefix,count] of [['Ổ sạc','SAC',3],['Mic','MIC',2],['Dây HDMI','HDMI',3],['Bút bảng','BUT',4]]) {
+      run('INSERT OR IGNORE INTO equipment_types(name,fixed) VALUES(?,0)',name);
+      const type=get('SELECT id FROM equipment_types WHERE name=?',name);
+      for (let number=1;number<=count;number++) {
+        const id=number===1 && ['HDMI','BUT'].includes(prefix)?'DEMO-'+prefix+'-01':'DEMO-'+prefix+'-'+String(number).padStart(2,'0');
+        run(`INSERT OR IGNORE INTO equipment_items(id,type_id,location,note)
+          VALUES(?,?,?,?)`,id,type.id,'Phòng kỹ thuật','Dữ liệu minh họa');
+      }
+    }
+    run("UPDATE equipment_items SET location='Phòng kỹ thuật' WHERE id LIKE 'DEMO-%' AND location='Quầy thủ thư'");
   }
   return {list,configure,request,action,setState,sweep,photo};
 }

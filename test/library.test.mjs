@@ -532,11 +532,11 @@ test('tạm ngưng Phòng 512 xử lý lượt ảnh hưởng và giữ lượt 
 
 test('dụng cụ chống mượn trùng, bàn giao, trả hỏng và kiểm quyền', async t => {
   const app=await fixture(t);
-  const [one,two,staff,admin]=await Promise.all(['sinhvien','sinhvien2','thuthu','admin'].map(app.login));
+  const [one,two,staff,admin,technical]=await Promise.all(['sinhvien','sinhvien2','thuthu','admin','kythuat'].map(app.login));
   const first=(await app.book(one)).body;
   const second=(await app.book(two,{...defaults,seat_id:'T1-A02'})).body;
   const send=(cookie,path,body)=>app.api('/equipment/'+path,{method:'POST',cookie,body});
-  assert.equal((await app.api('/equipment',{cookie:one})).body.items.length,2);
+  assert.equal((await app.api('/equipment',{cookie:one})).body.types.length,4);
   assert.equal((await send(one,'request',{item_id:'DEMO-HDMI-01',booking_id:first.id})).status,201);
   assert.equal((await send(two,'request',{item_id:'DEMO-HDMI-01',booking_id:second.id})).status,409);
   assert.equal((await send(one,'request',{item_id:'DEMO-BUT-01',starts:start,ends:end})).status,403);
@@ -544,22 +544,26 @@ test('dụng cụ chống mượn trùng, bàn giao, trả hỏng và kiểm quy
   const loan=(await app.api('/equipment',{cookie:one})).body.loans[0];
   assert.equal((await send(two,'action',{id:loan.id,action:'cancel'})).status,404);
   assert.equal((await send(one,'action',{id:loan.id,action:'approve'})).status,403);
-  assert.equal((await send(staff,'action',{id:loan.id,action:'approve'})).status,200);
-  assert.equal((await send(staff,'action',{id:loan.id,action:'hand'})).status,200);
-  assert.equal((await send(staff,'action',{id:loan.id,action:'return',damaged:true,note:'Cần kiểm tra'})).status,200);
+  assert.equal((await send(staff,'action',{id:loan.id,action:'approve'})).status,404);
+  assert.equal((await send(technical,'action',{id:loan.id,action:'approve'})).status,200);
+  assert.equal((await send(technical,'action',{id:loan.id,action:'hand'})).status,200);
+  assert.equal((await send(technical,'action',{id:loan.id,action:'return',damaged:true,note:'Cần kiểm tra'})).status,200);
   assert.equal((await app.api('/equipment',{cookie:one})).body.loans[0].state,'returned');
   assert.equal((await send(two,'request',{item_id:'DEMO-HDMI-01',booking_id:second.id})).status,409);
-  assert.equal((await send(staff,'state',{id:'DEMO-HDMI-01',state:'ready'})).status,200);
+  assert.equal((await send(staff,'state',{id:'DEMO-HDMI-01',state:'ready'})).status,403);
+  assert.equal((await send(technical,'state',{id:'DEMO-HDMI-01',state:'ready'})).status,200);
   assert.equal((await send(two,'request',{item_id:'DEMO-HDMI-01',booking_id:second.id})).status,201);
   assert.equal((await send(staff,'configure',{type:'category',name:'Bộ chuyển cổng'})).status,403);
+  assert.equal((await send(technical,'configure',{type:'category',name:'Bộ chuyển cổng'})).status,200);
+  assert.equal((await send(technical,'configure',{type:'settings',allow_standalone:1})).status,403);
   assert.equal((await send(admin,'configure',{type:'settings',allow_standalone:1})).status,200);
   assert.ok(app.library.db.prepare('SELECT COUNT(*) n FROM equipment_audit').get().n>=3);
   assert.deepEqual(app.library.db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
-test('dụng cụ nhắc trả và báo quá hạn cho thủ thư một lần', async t => {
+test('dụng cụ nhắc trả và báo quá hạn cho phòng kỹ thuật một lần', async t => {
   const app=await fixture(t);
-  const [student,staff]=await Promise.all(['sinhvien','thuthu'].map(app.login));
+  const [student,staff]=await Promise.all(['sinhvien','kythuat'].map(app.login));
   const booking=(await app.book(student)).body;
   const send=(cookie,path,body)=>app.api('/equipment/'+path,{method:'POST',cookie,body});
   const loan=(await send(student,'request',{item_id:'DEMO-HDMI-01',booking_id:booking.id})).body;
@@ -575,6 +579,54 @@ test('dụng cụ nhắc trả và báo quá hạn cho thủ thư một lần', 
   assert.equal((await app.api('/personal',{cookie:staff})).body.notifications
     .filter(item=>item.title==='Dụng cụ quá hạn trả').length,1);
   assert.equal((await send(staff,'action',{id:loan.id,action:'return'})).status,200);
+});
+
+test('mượn một chạm giữ từng món, đếm số còn và cách ly quyền phòng kỹ thuật', async t => {
+  const app=await fixture(t);
+  const [one,two,technical,staff]=await Promise.all(['sinhvien','sinhvien2','kythuat','thuthu'].map(app.login));
+  const send=(cookie,path,body)=>app.api('/equipment/'+path,{method:'POST',cookie,body});
+  const before=(await app.api('/equipment',{cookie:one})).body;
+  const mic=before.types.find(type=>type.name==='Mic');
+  assert.equal(mic.total,2);
+  assert.equal(mic.available,2);
+  const [first,second]=await Promise.all([send(one,'request',{type_id:mic.id}),send(two,'request',{type_id:mic.id})]);
+  assert.equal(first.status,201);
+  assert.equal(second.status,201);
+  assert.notEqual(first.body.item_id,second.body.item_id);
+  assert.equal((await send(one,'request',{type_id:mic.id})).status,409);
+  assert.equal((await app.api('/equipment',{cookie:one})).body.types.find(type=>type.id===mic.id).available,0);
+  assert.equal((await app.api('/equipment',{cookie:technical})).body.loans.length,2);
+  assert.equal((await app.api('/equipment',{cookie:staff})).body.loans.length,0);
+  assert.equal((await send(staff,'action',{id:first.body.id,action:'approve'})).status,404);
+  assert.equal((await send(technical,'action',{id:first.body.id,action:'approve'})).status,200);
+  assert.equal((await send(technical,'action',{id:first.body.id,action:'hand'})).status,200);
+  app.at('11:01');
+  app.library.equipment.sweep();
+  assert.equal((await app.api('/equipment',{cookie:one})).body.types.find(type=>type.id===mic.id).available,1);
+  assert.equal((await send(one,'request',{type_id:mic.id})).body.item_id,second.body.item_id);
+  assert.equal((await app.api('/dispatch-queue',{cookie:technical})).status,403);
+  assert.equal((await app.api('/admin',{cookie:technical})).status,403);
+  assert.equal((await app.api('/bookings',{cookie:technical,method:'POST',body:defaults})).status,403);
+  assert.deepEqual(app.library.db.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
+test('migration vai trò kỹ thuật giữ ID tài khoản và thông báo cũ', t => {
+  const folder=mkdtempSync(join(tmpdir(),'technical-migration-'));
+  const path=join(folder,'library.sqlite');
+  const old=new DatabaseSync(path);
+  old.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8')
+    .replace("'student','staff','admin','technical'","'student','staff','admin'"));
+  old.exec(`INSERT INTO users(id,email,name,student_code,role,password) VALUES(42,'old@example.test','Sinh viên cũ','OLD42','student','legacy');
+    INSERT INTO sessions(token,user_id,expires) VALUES('old-session',42,9999999999999);
+    INSERT INTO notifications(user_id,event_key,title,detail,created) VALUES(42,'old-event','Cũ','Giữ lại',1);`);
+  old.close();
+  const library=openLibrary(path,{demo:false,clock:()=>start});
+  t.after(()=>{library.db.close();rmSync(folder,{recursive:true,force:true});});
+  assert.equal(library.db.prepare('SELECT id FROM users WHERE email=?').get('old@example.test').id,42);
+  assert.equal(library.db.prepare('SELECT user_id FROM sessions WHERE token=?').get('old-session').user_id,42);
+  assert.equal(library.db.prepare('SELECT user_id FROM notifications WHERE event_key=?').get('old-event').user_id,42);
+  assert.deepEqual(library.db.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.match(library.db.prepare("SELECT sql FROM sqlite_schema WHERE name='users'").get().sql,/technical/);
 });
 
 test('ghế cá nhân bỏ hạn mức theo ngày nhưng vẫn kiểm tra thời lượng, ngày và lịch trùng', async t => {

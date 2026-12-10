@@ -14,7 +14,7 @@ export async function showAdmin(container, catalog, helpers, expanded = '') {
   const { seats, users, audit } = data;
   const full = viewer.role === 'admin';
   const weekdays = ['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
-  const roleLabels = { student: 'Sinh viên', staff: 'Thủ thư', admin: 'Quản trị' };
+  const roleLabels = { student: 'Sinh viên', staff: 'Thủ thư', technical: 'Phòng kỹ thuật', admin: 'Quản trị' };
   const option = (id, name, selected) => '<option value="' + esc(id) + '"' + selectedIf(id === selected) + '>' + esc(name) + '</option>';
   const choices = (items, selection) => items.map(item => option(item.id, item.name || item.id, selection)).join('');
   const input = (name, label, type, value, extra = '') => '<label>' + label + '<input type="' + type + '" name="'

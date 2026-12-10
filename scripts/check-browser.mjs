@@ -455,8 +455,17 @@ try {
   await secondSession.evaluate('document.querySelector(".canteen-plan").scrollIntoView({block:"start"})');
   await secondSession.screenshot('canteen-512.png');
   await secondSession.click('nav [data-page="dung-cu"]');
-  await secondSession.until('document.querySelector("#equipment-request")?.textContent.includes("Gửi yêu cầu")', 'trang mượn dụng cụ sinh viên');
+  await secondSession.until('document.querySelectorAll("[data-request]").length === 4', 'bốn loại dụng cụ cho sinh viên');
+  assert.match(await secondSession.evaluate('document.querySelector(".equipment-type").textContent'), /Còn \d+ \/ \d+/);
   await secondSession.screenshot('equipment-student.png');
+  await secondSession.click('[data-request]');
+  await secondSession.until('document.querySelector(".equipment-loan")?.textContent.includes("Chờ duyệt")', 'gửi yêu cầu một chạm');
+  const technical = await tab(1024, 850, false);
+  await login(technical, 'kythuat');
+  await technical.until(`document.querySelector('[data-page="dat-cho"]').hidden`, 'ẩn menu chỗ ngồi cho phòng kỹ thuật');
+  await technical.click('nav [data-page="dung-cu"]');
+  await technical.until(`document.querySelector('[data-action="approve"]') !== null`, 'phòng kỹ thuật nhận yêu cầu');
+  await technical.screenshot('equipment-technical.png');
   await admin.click('nav [data-page="dung-cu"]');
   await admin.until('document.querySelector("#equipment-item")?.textContent.includes("Thêm dụng cụ")', 'quản trị dụng cụ');
   await admin.screenshot('equipment-admin.png');
@@ -466,7 +475,7 @@ try {
   await mobile.screenshot('canteen-512-mobile.png');
   await loginReader(mobile, '21234567890');
   await mobile.click('nav [data-page="dung-cu"]');
-  await mobile.until('document.querySelector("#equipment-request")?.textContent.includes("Gửi yêu cầu")', 'mượn dụng cụ trên điện thoại');
+  await mobile.until('document.querySelectorAll("[data-request]").length === 4', 'mượn dụng cụ trên điện thoại');
   await mobile.screenshot('equipment-student-mobile.png');
 
   assert.deepEqual(errors, []);
