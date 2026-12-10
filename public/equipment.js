@@ -1,4 +1,4 @@
-export async function showEquipment(container,{api,esc,toast,viewer,time,dateLabel}) {
+export async function showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest}) {
   if (!viewer) {
     container.innerHTML='<div class="panel record"><h1>Mượn dụng cụ</h1><p>Đăng nhập để xem dụng cụ và lượt mượn.</p></div>';
     return;
@@ -51,20 +51,27 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
   container.onclick=async event=>{
     const button=event.target.closest('[data-loan],[data-state],[data-request]');
     if (!button) return;
+    if (button.dataset.request) {
+      const type=data.types.find(item=>item.id===Number(button.dataset.request));
+      if (!type || !type.available) return;
+      confirmRequest(type,async()=>{
+        await api('/api/equipment/request','POST',{type_id:type.id});
+        toast('Đã gửi yêu cầu đến Phòng kỹ thuật.');
+        await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
+      });
+      return;
+    }
     button.disabled=true;
     try {
-      if (button.dataset.request) {
-        await api('/api/equipment/request','POST',{type_id:Number(button.dataset.request)});
-        toast('Đã gửi yêu cầu đến Phòng kỹ thuật.');
-      } else if (button.dataset.loan) {
+      if (button.dataset.loan) {
         const action=button.dataset.action;
         const note=action==='return'?prompt('Ghi chú khi nhận lại', ''):undefined;
         if (action==='return' && note===null) return;
         const damaged=action==='return' && confirm('Dụng cụ bị hỏng hoặc cần kiểm tra?');
         await api('/api/equipment/action','POST',{id:Number(button.dataset.loan),action,note,damaged});
       } else await api('/api/equipment/state','POST',{id:button.dataset.state,state:button.dataset.next});
-      if (!button.dataset.request) toast('Đã cập nhật dụng cụ.');
-      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel});
+      toast('Đã cập nhật dụng cụ.');
+      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
     } catch(error) {toast(error.message,true);} finally {button.disabled=false;}
   };
   container.onchange=async event=>{
@@ -73,7 +80,7 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
     try {
       await api('/api/equipment-photo/'+encodeURIComponent(input.dataset.photo),'PUT',input.files[0]);
       toast('Đã thay ảnh dụng cụ.');
-      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel});
+      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
     } catch(error) {toast(error.message,true);}
   };
   container.onsubmit=async event=>{
@@ -99,7 +106,7 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
         await api('/api/equipment/configure','POST',body);
       }
       toast('Đã lưu yêu cầu.');
-      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel});
+      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
     } catch(error) {toast(error.message,true);} finally {button.disabled=false;}
   };
 }

@@ -109,6 +109,19 @@ function modalForm(callback) {
   };
 }
 
+function confirmEquipmentRequest(type, onConfirm) {
+  dialog('Xác nhận mượn dụng cụ', '<div class="notice"><strong>' + esc(type.name) + '</strong>'
+    + '<p>Nhận và trả tại Phòng kỹ thuật.</p><p>Thời gian mượn dự kiến: 2 giờ kể từ khi gửi yêu cầu.</p></div>'
+    + '<form><p class="error" role="alert"></p><div class="actions">'
+    + '<button class="button secondary" id="cancel-equipment" type="button">Quay lại</button>'
+    + '<button class="button" type="submit">Xác nhận gửi yêu cầu</button></div></form>');
+  $('#cancel-equipment').onclick = () => modal.close();
+  modalForm(async () => {
+    await onConfirm();
+    modal.close();
+  });
+}
+
 function signIn(after, mode = 'login', email = '') {
   const signup = mode === 'register';
   const config = state.catalog?.registration;
@@ -588,7 +601,10 @@ function confirmBooking(seat) {
   dialog(confirmation, '<div class="notice"><strong>' + esc(seat.id) + ' · ' + esc(locationLabel(floor))
     + '</strong><p>' + period(state.last.starts, state.last.ends) + '</p>'
     + (walking ? '<p>' + esc(target || $('#walk-guest').value.trim() || 'Khách thư viện') + '</p>' : '') + '</div>'
-    + '<form><p class="error" role="alert"></p><button class="button" type="submit">' + confirmation + '</button></form>');
+    + '<form><p class="error" role="alert"></p><div class="actions">'
+    + '<button class="button secondary" id="cancel-booking" type="button">Quay lại</button>'
+    + '<button class="button" type="submit">' + confirmation + '</button></div></form>');
+  $('#cancel-booking').onclick = () => modal.close();
   modalForm(async () => {
     const body = walking ? { kind: 'walkin', minutes: times.minutes, student_code: target, guest: $('#walk-guest').value }
       : { kind: 'online', ...times };
@@ -1006,7 +1022,7 @@ function route() {
         : '<div class="panel record"><p>Đăng nhập để xem và quản lý lượt đặt của bạn.</p><div><button id="own-login" class="button">Đăng nhập</button></div></div>');
     if (!user) $('#own-login').onclick = () => signIn();
   } else if (page === 'dung-cu') {
-    void showEquipment(other,{api,esc,toast,viewer:user,time,dateLabel});
+    void showEquipment(other,{api,esc,toast,viewer:user,time,dateLabel,confirmRequest:confirmEquipmentRequest});
   } else if (page === 'quan-tri') {
     void showAdmin(other, state.catalog, { api, toast, esc, clockLabel, checked, selectedIf, time, dateLabel, loadCatalog });
   }
@@ -1028,7 +1044,7 @@ function queueRefresh() {
       await loadCatalog();
       if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || !['staff','admin'].includes(state.catalog.viewer.role)))) route();
       await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal(), refreshDispatchQueue()]);
-      if (state.page==='dung-cu') void showEquipment($('#other-page'),{api,esc,toast,viewer:state.catalog.viewer,time,dateLabel});
+      if (state.page==='dung-cu') void showEquipment($('#other-page'),{api,esc,toast,viewer:state.catalog.viewer,time,dateLabel,confirmRequest:confirmEquipmentRequest});
     } catch (error) {
       if (error.name !== 'AbortError') connection(false);
     }

@@ -189,8 +189,14 @@ try {
   await mobile.until('document.querySelector("#map-period").textContent.includes("09:30 – 10:00") && !document.querySelector("#reserve").disabled',
     'khoảng gợi ý khớp sơ đồ');
   assert.equal(await mobile.evaluate('document.querySelector("#duration").value'), '30');
+  const bookingsBeforeReview=library.db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count;
   await mobile.click('#reserve');
   assert.match(await mobile.evaluate('document.querySelector("dialog").textContent'), /T1-A03.*09:30 – 10:00/s);
+  await mobile.screenshot('booking-confirm-mobile.png');
+  assert.equal(library.db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count,bookingsBeforeReview);
+  await mobile.click('#cancel-booking');
+  assert.equal(library.db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count,bookingsBeforeReview);
+  await mobile.click('#reserve');
   await mobile.evaluate('document.querySelector(".modal form").requestSubmit()');
   await mobile.until('document.querySelector("#modal-title")?.textContent.includes("Chờ duyệt")', 'giữ chỗ chờ duyệt');
   await mobile.click('#view-own');
@@ -458,7 +464,15 @@ try {
   await secondSession.until('document.querySelectorAll("[data-request]").length === 4', 'bốn loại dụng cụ cho sinh viên');
   assert.match(await secondSession.evaluate('document.querySelector(".equipment-type").textContent'), /Còn \d+ \/ \d+/);
   await secondSession.screenshot('equipment-student.png');
+  const loansBeforeReview=library.db.prepare('SELECT COUNT(*) AS count FROM equipment_loans').get().count;
   await secondSession.click('[data-request]');
+  await secondSession.until('document.querySelector("#modal-title")?.textContent === "Xác nhận mượn dụng cụ"', 'bước xem lại dụng cụ');
+  await secondSession.screenshot('equipment-confirm.png');
+  assert.equal(library.db.prepare('SELECT COUNT(*) AS count FROM equipment_loans').get().count,loansBeforeReview);
+  await secondSession.click('#cancel-equipment');
+  assert.equal(library.db.prepare('SELECT COUNT(*) AS count FROM equipment_loans').get().count,loansBeforeReview);
+  await secondSession.click('[data-request]');
+  await secondSession.evaluate('document.querySelector(".modal form").requestSubmit()');
   await secondSession.until('document.querySelector(".equipment-loan")?.textContent.includes("Chờ duyệt")', 'gửi yêu cầu một chạm');
   const technical = await tab(1024, 850, false);
   await login(technical, 'kythuat');
