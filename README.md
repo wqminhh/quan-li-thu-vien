@@ -1,10 +1,17 @@
-# Thư viện trường
+# Đặt chỗ ngồi Thư viện VJU
 
 Logo và biểu tượng VJU trong giao diện lấy từ [trang chính thức của Trường Đại học Việt Nhật](https://vju.ac.vn/).
 
-Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Phòng 501 có 33 ghế, gồm A01–A11 sát cửa sổ và B01–B22 ở giữa phòng. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
+Ứng dụng tiếng Việt để xem sơ đồ chỗ ngồi, đặt theo khung giờ, xếp chỗ trực tiếp và quản lý thư viện. Sinh viên đặt **từng chỗ ngồi** tại Phòng 501 (33 ghế) hoặc Phòng căn tin 512 (35 chỗ), và có thể yêu cầu mượn dụng cụ học tập. Tất cả lịch hiển thị theo múi giờ `Asia/Ho_Chi_Minh`.
 
 Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống trong cả khoảng dự kiến. Giao diện HTML, CSS và JavaScript dùng API HTTP trên Node.js. SQLite giữ lịch và kiểm tra trùng tại cơ sở dữ liệu. Server-Sent Events (SSE) báo cho trình duyệt khi cần tải lại tình trạng.
+
+## Website và môi trường triển khai
+
+- **Website:** [https://sv22.bcse-vju.com/](https://sv22.bcse-vju.com/). Sinh viên mở địa chỉ này trên điện thoại hoặc máy tính để xem sơ đồ, đăng ký/đăng nhập và đặt chỗ; nhân viên dùng cùng địa chỉ để điều phối ghế hoặc xử lý dụng cụ.
+- **Máy chủ:** VPS Ubuntu; dịch vụ systemd `vju-library` chạy Node.js 24 trên `127.0.0.1:3000`. Nginx chuyển tiếp truy cập từ tên miền vào ứng dụng. Không cần chạy `npm run dev` để sử dụng website công khai.
+- **Dữ liệu:** SQLite nằm trong `DATA_DIR` của tệp `.env` trên VPS. `DEMO_MODE=0` dùng dữ liệu vận hành; tài khoản, lịch đặt và dụng cụ trên website này dùng chung cơ sở dữ liệu. Tệp `.env`, mật khẩu và SQLite không được đưa lên Git.
+- **Phiên bản:** mã nguồn của nhánh `main` là nguồn để cập nhật VPS. Sau mỗi lần triển khai, đối chiếu `git rev-parse --short HEAD` trên VPS với commit dự định phát hành và kiểm tra website qua HTTPS; việc đẩy GitHub không tự cập nhật dịch vụ.
 
 ## Hồ sơ CSE3045
 
@@ -21,7 +28,7 @@ Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống tro
 | Kịch bản demo và câu hỏi chuẩn bị | [DEMO](docs/DEMO.md) |
 | Báo cáo và slide mốc cũ, sẽ cập nhật sau khi ứng dụng hoàn tất | [Hồ sơ trình bày](docs/submission/README.md) |
 
-## Chạy trên máy
+## Chạy bản sao trên máy để phát triển
 
 Cần Node.js 24.2 trở lên và npm. Trong PowerShell, mở thư mục dự án rồi chạy:
 
@@ -32,7 +39,7 @@ Copy-Item .env.example .env
 npm start
 ```
 
-Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Chế độ mặc định là **vận hành** (`DEMO_MODE=0`). Trước lần chạy đầu, đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` (ít nhất 10 ký tự) và `DATA_DIR` trong `.env`. Máy chủ tạo SQLite và sơ đồ hai phòng; không tạo tài khoản thử. Nếu chưa có quản trị viên hoặc DB còn tài khoản `@thu-vien.example`, máy chủ báo lỗi và không mở dịch vụ. Dùng một `DATA_DIR` riêng để diễn tập.
+Chỉ bản sao trên máy mở tại [http://127.0.0.1:3000](http://127.0.0.1:3000); website công khai ở địa chỉ sv22 phía trên. Chế độ mặc định là **vận hành** (`DEMO_MODE=0`). Trước lần chạy đầu, đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` (ít nhất 10 ký tự) và `DATA_DIR` trong `.env`. Máy chủ tạo SQLite và sơ đồ hai phòng; không tạo tài khoản thử. Nếu chưa có quản trị viên hoặc DB còn tài khoản `@thu-vien.example`, máy chủ báo lỗi và không mở dịch vụ. Dùng một `DATA_DIR` riêng để diễn tập, không trỏ vào dữ liệu VPS.
 
 | Vai trò | Email | Mã sinh viên |
 | --- | --- | --- |
@@ -46,9 +53,9 @@ Các tài khoản trong bảng **chỉ được tạo khi đặt `DEMO_MODE=1`**
 
 Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.vju.ac.vn`, đặt mật khẩu từ 8 đến 256 chữ số và nhập lại mật khẩu. Chữ số 0 ở đầu được giữ nguyên. Khi có cổng email, sinh viên phải nhập mã xác nhận. Nếu chưa có cổng email, quản trị có thể bật `ALLOW_UNVERIFIED_REGISTRATION=1` để mở đăng ký ngay; giao diện nhắc sinh viên mang thẻ để thủ thư đối chiếu khi nhận chỗ. Email trong chế độ này **chưa được xác minh quyền sở hữu**. Khi cả hai cách đều chưa bật, quản trị cấp tài khoản. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất.
 
-### Tài khoản thử trên website vận hành
+### Tài khoản thử trên website công khai
 
-Nếu cần dùng năm vai trò ngay trên website công khai, chạy `node --env-file=.env scripts/provision-pilot-accounts.mjs --confirm-live` **một lần** trong thư mục dự án sau khi sao lưu SQLite. Script chỉ dùng DB trong `DATA_DIR` vận hành, tạo hai sinh viên (`sv1@demo.vju.invalid`, `sv2@demo.vju.invalid`), thủ thư (`thuthu@demo.vju.invalid`), kỹ thuật (`kythuat@demo.vju.invalid`) và quản trị (`admin@demo.vju.invalid`). Mỗi tài khoản có mật khẩu ngẫu nhiên riêng, chỉ in khi chạy lệnh; lưu chúng trong trình quản lý mật khẩu, không đưa vào Git hoặc ảnh chụp. Tài khoản thử dùng **cùng lịch ghế và dụng cụ thật** trên website này; quản trị thử có đủ quyền thủ thư và kỹ thuật. Dùng `--rotate` để cấp lại toàn bộ mật khẩu khi cần, đồng thời thu hồi phiên cũ. Vô hiệu hóa các tài khoản thử trong **Quản trị → Tài khoản** sau khi trình bày. Chế độ `npm run dev:demo` vẫn dùng DB tách riêng.
+Năm tài khoản thử trên sv22 khác với tài khoản do `npm run dev:demo` tạo trên máy cá nhân. Nếu chưa tạo trên VPS, sau khi sao lưu SQLite chạy `node --env-file=.env scripts/provision-pilot-accounts.mjs --confirm-live` **một lần** trong thư mục dự án trên VPS. Script tạo hai sinh viên (`sv1@demo.vju.invalid`, `sv2@demo.vju.invalid`), thủ thư (`thuthu@demo.vju.invalid`), kỹ thuật (`kythuat@demo.vju.invalid`) và quản trị (`admin@demo.vju.invalid`). Mỗi tài khoản có mật khẩu ngẫu nhiên riêng, chỉ in khi chạy lệnh; lưu chúng trong trình quản lý mật khẩu, không đưa vào Git hoặc ảnh chụp. Tài khoản thử dùng **cùng lịch ghế và dụng cụ thật** trên website này; quản trị thử có đủ quyền thủ thư và kỹ thuật. Nếu script báo đã tồn tại, không chạy lại `--confirm-live`; dùng `--rotate` khi cần cấp lại toàn bộ mật khẩu và thu hồi phiên cũ. Vô hiệu hóa các tài khoản thử trong **Quản trị → Tài khoản** sau khi trình bày. Chế độ `npm run dev:demo` vẫn dùng DB tách riêng.
 
 Chạy thử tách biệt bằng `npm run dev:demo`: lệnh này luôn dùng `data-demo/`, bật tài khoản thử và không dùng `DATA_DIR` vận hành. `npm run dev` giữ cấu hình vận hành trong `.env`.
 
@@ -83,6 +90,46 @@ Khi nâng cấp SQLite, hệ thống điền hạn còn thiếu theo cấu hình
 - Nhân viên **Phòng kỹ thuật** duyệt yêu cầu, xác nhận giao, nhận lại, ghi chú tình trạng, tạm ngưng món hỏng và thêm tên dụng cụ kèm số lượng. Vai trò này được xem lịch sử sử dụng chỗ ngồi theo ngày ở chế độ chỉ đọc, nhưng không thể đặt, duyệt hay điều phối ghế. Thủ thư chỉ xử lý chỗ ngồi. Quản trị viên có cả hai nhóm quyền. Thông báo gần hạn và quá hạn trả được tạo khi máy chủ quét nền. Lịch sử bàn giao nằm trong `equipment_audit`.
 - Khi nâng cấp SQLite, bảng `users` được tạo lại với quyền `technical`, giữ nguyên ID tài khoản và các bản ghi phụ thuộc. Ở chế độ thử, tài khoản `kythuat@thu-vien.example` được thêm nếu chưa tồn tại. Nên sao lưu cơ sở dữ liệu trước khi nâng cấp.
 - Khi nâng cấp dữ liệu cũ, hệ thống tạo hai phòng mới, gắn các khu hiện có với Phòng 501 và giữ nguyên bảng ghế, lượt đặt, tài khoản, thông báo và lịch sử. Các bảng dụng cụ được thêm vào SQLite. Nên sao lưu SQLite bằng công cụ backup trước khi nâng cấp.
+
+## Cập nhật website trên VPS
+
+Các lệnh sau chạy trong phiên SSH trên VPS, **không chạy trong PowerShell của máy cá nhân**. Việc cập nhật mã không được xóa hoặc tạo lại `DATA_DIR` và `.env`. Trước tiên, dừng dịch vụ để sao lưu cả tệp SQLite và WAL, rồi khởi động lại bản hiện tại:
+
+```bash
+cd ~/quan-li-thu-vien
+export PATH="$HOME/.local/node-v24.24.0-linux-x64/bin:$PATH"
+data_dir="$(node --env-file=.env -p "process.env.DATA_DIR || './data'")"
+backup_dir="$HOME/vju-backup/library-$(date +%Y%m%d-%H%M%S)"
+umask 077
+mkdir -p "$backup_dir"
+sudo systemctl stop vju-library
+cp -a "$data_dir"/. "$backup_dir"/
+ls -lh "$backup_dir"
+sudo systemctl start vju-library
+```
+
+Nếu sao lưu thất bại, khởi động lại dịch vụ và xử lý lỗi trước khi tiếp tục. Khi đã kiểm tra bản sao lưu, kéo mã và chạy kiểm thử:
+
+```bash
+cd ~/quan-li-thu-vien
+export PATH="$HOME/.local/node-v24.24.0-linux-x64/bin:$PATH"
+git pull --ff-only origin main
+npm ci
+npm test
+```
+
+Chỉ khởi động lại dịch vụ với mã mới khi các lệnh trên đạt. Kiểm tra commit và API công khai:
+
+```bash
+sudo systemctl restart vju-library
+sudo systemctl status vju-library --no-pager
+git rev-parse --short HEAD
+curl -fsS -o /dev/null -w 'API HTTP %{http_code}\n' https://sv22.bcse-vju.com/api/catalog
+```
+
+Nếu `git pull`, `npm ci` hoặc `npm test` báo lỗi, dừng tại bước đó và kiểm tra trước khi khởi động bản mới. Không chép `.env` hoặc SQLite từ máy phát triển đè lên VPS. Sau khi dịch vụ chạy, kiểm tra đăng ký/đăng nhập, đặt chỗ, quyền nhân viên và cập nhật trạng thái trên hai phiên trình duyệt. Mã nguồn và kết quả tự động chưa thay thế kiểm tra trực tiếp trên website.
+
+Để tự đăng ký ngay khi chưa có cổng email, đặt `ALLOW_UNVERIFIED_REGISTRATION=1` trong `.env` trên VPS rồi khởi động lại `vju-library`. Khi có gateway, dùng xác minh email. Kiểm tra thêm `DEMO_MODE=0`, `SECURE_COOKIE=1`, `PUBLIC_ORIGIN=https://sv22.bcse-vju.com` và `DATA_DIR` trỏ đúng thư mục dữ liệu hiện tại. Không gửi nội dung `.env` hoặc mật khẩu lên GitHub.
 
 ## Cấu hình triển khai
 
