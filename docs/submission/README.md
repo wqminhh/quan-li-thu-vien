@@ -1,11 +1,7 @@
-# Báo cáo và tài liệu trình chiếu CSE3045
+# Báo cáo và slide CSE3045
 
-- [Báo cáo PDF](Bao-cao-CSE3045.pdf) · [bản HTML để chỉnh sửa](Bao-cao-CSE3045.html)
-- [Slide PDF](Trinh-bay-CSE3045.pdf) · [bản HTML để trình chiếu](Trinh-bay-CSE3045.html)
-- [Kịch bản demo và chuẩn bị hỏi đáp](../DEMO.md)
+**Cập nhật 11/12/2026.** Bản HTML và PDF trong thư mục này mô tả ứng dụng 1.0.2: Phòng 501/512, bốn vai trò, mượn dụng cụ theo loại/số lượng, lịch sử chỉ đọc của kỹ thuật, khôi phục mật khẩu có gateway và 32/32 ca thử. Báo cáo phân biệt kết quả cục bộ với triển khai trường.
 
-Báo cáo sử dụng mốc và bằng chứng có thể đối chiếu. Trước khi nộp, cập nhật họ tên, mã sinh viên, phần tự thực hiện, nhật ký các tuần có bằng chứng, lịch thi và quyền truy cập repo. Bản báo cáo hiện để trống thông tin cá nhân chưa được cung cấp.
+Mở `Bao-cao-CSE3045-20261211.pdf` để đọc hoặc `Bao-cao-CSE3045.html` để chỉnh sửa. Slide mới là `Trinh-bay-CSE3045-20261211.pdf` và `Trinh-bay-CSE3045.html`. Hai PDF không có ngày trong tên là bản cũ đang bị chương trình khác giữ, không dùng để nộp.
 
-Hai tài liệu PDF chốt theo tag `v1.0.0-cse3045`. Khi demo bản `v1.0.1-cse3045`, dùng [biên bản bổ sung](../RELEASE-v1.0.1.md) và [bằng chứng cải tiến](../TEST-REPORT.md).
-
-Bản HTML dùng CSS in có sẵn. Mở bằng Chrome hoặc Edge và dùng Print → Save as PDF, khổ A4 cho báo cáo và bố cục giữ theo CSS cho slide. Tắt đầu trang và chân trang mặc định của trình duyệt. Với slide HTML, có thể mở toàn màn hình và dùng phím mũi tên, Page Up hoặc Page Down.
+**Trước khi nộp:** điền thông tin sinh viên; lưu bằng chứng cho phần đã trực tiếp thực hiện; xác nhận lịch thi/kênh nộp, quyền repo của người chấm, commit/tag đúng mã; chạy lại test và kiểm PDF. Mật khẩu diễn tập được tạo riêng khi khởi động và không ghi trong mã nguồn.

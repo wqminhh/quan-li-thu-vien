@@ -1,31 +1,22 @@
-# Phiên bản bàn giao CSE3045
+# Tự nghiệm thu bản ứng dụng 1.0.2
 
-**Ngày chốt 04/12/2026 · Tag cục bộ `v1.0.0-cse3045`**
+**Ngày 11/12/2026 · chưa chốt phiên bản nộp.** Mã cục bộ có 32/32 ca `npm test` và Chrome đạt. Mật khẩu tài khoản thử nay được tạo mới cho từng lần chạy; trước khi nộp cần đối chiếu commit trên GitHub với bản chạy và kiểm thử lại. Không gắn tag nộp khi chưa đối chiếu.
 
-| Hạng mục | Trạng thái |
-| --- | --- |
-| Mã ứng dụng | Mốc gốc `81cf3dbb4cb3bc9222f383f47f2bd651d7d8cb12` |
-| Bản trình bày | Tag cục bộ bao gồm mã, hồ sơ, log, báo cáo và tài liệu trình chiếu |
-| Truy cập người chấm | Kho GitHub được đặt làm remote `origin`. Quyền và khả năng clone bằng tài khoản người chấm cần xác nhận trước khi nộp |
-| Lịch sử 4 tuần | Hồ sơ có kế hoạch. Nhật ký đã xác nhận chỉ ghi ngày thực hiện và kiểm chứng hiện có |
-| Bản chạy | Localhost Node.js và dữ liệu demo tự tạo. Chưa kiểm chứng triển khai công khai |
+| Tiêu chí | Tình trạng | Bằng chứng |
+| --- | --- | --- |
+| 501 có 33 ghế, 512 có 35 vị trí; chỉ đặt ghế | Đạt cục bộ | Test dữ liệu, Chrome |
+| Ngăn lịch trùng, duyệt/có mặt, tự giải phóng, chờ và SSE | Đạt cục bộ | Test/API/Chrome |
+| Kỹ thuật thêm tên + số lượng, mượn/trả, lịch chỉ đọc | Đạt cục bộ | Ca 32 và Chrome |
+| Ảnh ghế và dụng cụ không bắt buộc | Đạt trong API/giao diện | Ca ghế không ảnh |
+| Tài khoản trường, email khôi phục | Luồng mã thử đạt; cổng trường chưa cấu hình | Ca reset với gateway giả |
+| HTTPS, UAT, backup/restore, tải và vận hành trường | Chưa kiểm | Cần môi trường, người dùng và quy trình thật |
+| Repo người chấm truy cập, tag bản nộp | Chưa đạt | Push bị từ chối; chưa tạo tag |
+| Bốn tuần Git từ đầu | Chưa đủ bằng chứng | Snapshot 04/12 |
 
-## Chạy và kiểm tra
+## Cài và diễn tập
 
-1. Checkout tag, cài Node.js từ 24.2, chạy `npm ci`.
-2. Chạy `npm start` và mở http://127.0.0.1:3000. Mở cửa sổ riêng tư cho thao tác đồng thời.
-3. Đăng nhập bằng các tài khoản mẫu trong [README](../README.md). `npm test` chạy kiểm thử API, SSE và SQLite.
-4. Để lặp lại bài Chrome, chạy `node scripts/check-browser.mjs`. Có thể đặt `CHROME_PATH` cho đường dẫn trình duyệt và `EVIDENCE_DIR` cho chỗ lưu ảnh. Mặc định ảnh sinh trong `shots/`; fixture không dùng DB đang chạy.
+`npm ci`, tạo `.env` theo `.env.example`, dùng `DEMO_MODE=0`, `DATA_DIR` bền vững khác demo, `ADMIN_EMAIL` và `ADMIN_PASSWORD` thật rồi `npm start`. Diễn tập không dùng dữ liệu vận hành: `npm run dev:demo` cố định `data-demo/` và năm tài khoản thử. Kiểm `npm test`, `node scripts/check-browser.mjs`. Cấu hình email gateway mới hiện đăng ký/khôi phục qua email. Không đẩy `.env` hoặc SQLite.
 
-## Biên bản tự nghiệm thu
+## Việc còn lại trước khi nộp/vận hành
 
-Luồng P0 đạt trong các ca gắn yêu cầu ở [TEST-REPORT](TEST-REPORT.md). Hàng chờ và QR, phòng nhóm, sự cố và báo cáo đã có kiểm thử API. Bản phát hành sử dụng dữ liệu demo. Bản thử có hai tầng, bốn khu, 48 ghế và hai phòng nhóm.
-
-Để dùng thật, cần ảnh theo mã ghế, tài khoản trường, gateway email nếu sử dụng và kiểm tra vận hành. Báo cáo lịch sử dùng công suất hiện tại khi cấu hình chỗ hoặc giờ thay đổi. QR là mã in cố định và yêu cầu phiên đúng tài khoản.
-
-## Phần thực hiện và nguồn
-
-- Phạm vi dự án và vai trò lấy từ brief của người dùng. Mã nguồn ứng dụng và bộ hồ sơ trong repo đã được xây và cập nhật với hỗ trợ Codex. Lịch sử chưa có căn cứ để phân bổ chi tiết phần sinh viên tự thực hiện. Khi hoàn thiện báo cáo cá nhân, điền phần đã tự làm, tự kiểm tra hoặc điều chỉnh dựa trên bằng chứng của chính mình.
-- Mã dùng các mô-đun Node.js và thư viện `qrcode-generator` 2.0.4 (MIT), phiên bản khóa trong [package-lock](../package-lock.json).
-- Giao diện được hỗ trợ bởi TasteSkill, ảnh minh họa tạo bằng ImageGen, tra cứu cấu trúc mã bằng CodeGraph. Chrome headless và `node:test` dùng để kiểm chứng.
-- Tiêu chí hồ sơ lấy từ **Hướng dẫn báo cáo cuối kỳ - Xây dựng dự án cá nhân**, CSE3045, Trường Đại học Việt Nhật.
+Sinh viên cần xác minh phần tự làm, giờ làm và phản hồi có thật; trường cần cấp gateway/HTTPS và thử trên hạ tầng đích. Cần diễn tập backup/restore, đo tải, xác nhận quyền repo của người chấm, chốt commit/tag và cập nhật biên bản sau các kiểm tra đó. Ảnh và mã vật lý trên dụng cụ **không phải điều kiện bắt buộc** theo quyết định chủ dự án.

@@ -12,14 +12,14 @@ Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống tro
 | --- | --- |
 | Ý tưởng, phạm vi, user story và tiêu chí chấp nhận | [PROJECT](docs/PROJECT.md) |
 | Phân rã công việc, kế hoạch 4 tuần và nhật ký | [PLAN](docs/PLAN.md) |
-| Trình tự 9 công việc, hiện vật và cải tiến | [WORKLOG](docs/WORKLOG.md) |
+| Trình tự 10 công việc và hiện vật | [WORKLOG](docs/WORKLOG.md) |
 | Thiết kế, mô hình dữ liệu, API và triển khai | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | Rủi ro, cấu hình và quản lý thay đổi | [RISKS](docs/RISKS.md) |
 | Kết quả kiểm thử và truy vết nghiệm thu | [TEST-REPORT](docs/TEST-REPORT.md) |
-| Phiên bản cải tiến và biên bản nghiệm thu | [v1.0.1-cse3045](docs/RELEASE-v1.0.1.md) |
-| Phiên bản báo cáo PDF gốc | [v1.0.0-cse3045](docs/RELEASE.md) |
+| Đánh giá vận hành và nghiệm thu nội bộ | [RELEASE](docs/RELEASE.md) |
+| Những việc ứng dụng còn cần trước khi sửa báo cáo | [PROJECT-REVIEW](docs/PROJECT-REVIEW.md) |
 | Kịch bản demo và câu hỏi chuẩn bị | [DEMO](docs/DEMO.md) |
-| Báo cáo và tài liệu trình chiếu | [Hồ sơ trình bày](docs/submission/README.md) |
+| Báo cáo và slide mốc cũ, sẽ cập nhật sau khi ứng dụng hoàn tất | [Hồ sơ trình bày](docs/submission/README.md) |
 
 ## Chạy trên máy
 
@@ -28,10 +28,11 @@ Cần Node.js 24.2 trở lên và npm. Trong PowerShell, mở thư mục dự á
 ```powershell
 npm ci
 Copy-Item .env.example .env
+# Mở .env và điền ADMIN_EMAIL, ADMIN_PASSWORD, DATA_DIR trước khi chạy.
 npm start
 ```
 
-Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Lần đầu chạy, máy chủ tạo `data/library.sqlite`, đọc cấu trúc từ `schema.sql` và tự thêm dữ liệu mẫu. Có thể xem sơ đồ trước khi đăng nhập. Mở cửa sổ riêng tư để thử đồng thời hai tài khoản.
+Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Chế độ mặc định là **vận hành** (`DEMO_MODE=0`). Trước lần chạy đầu, đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` (ít nhất 10 ký tự) và `DATA_DIR` trong `.env`. Máy chủ tạo SQLite và sơ đồ hai phòng; không tạo tài khoản thử. Nếu chưa có quản trị viên hoặc DB còn tài khoản `@thu-vien.example`, máy chủ báo lỗi và không mở dịch vụ. Dùng một `DATA_DIR` riêng để diễn tập.
 
 | Vai trò | Email | Mã sinh viên |
 | --- | --- | --- |
@@ -41,9 +42,13 @@ Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Lần đầu chạy, máy c
 | Phòng kỹ thuật | `kythuat@thu-vien.example` | |
 | Quản trị viên | `admin@thu-vien.example` | |
 
-Mật khẩu mẫu là `ThuVien123!`. Trong hộp **Đăng nhập**, mở **Dùng tài khoản thử** và chọn vai trò để vào ngay.
+Các tài khoản trong bảng **chỉ được tạo khi đặt `DEMO_MODE=1`** trên thư mục dữ liệu thử. Lệnh `npm run dev:demo` tạo mật khẩu mới cho mỗi lần chạy và in trong terminal. Trong hộp **Đăng nhập**, mở **Dùng tài khoản thử**, chọn vai trò rồi nhập mật khẩu vừa được in. Khi mật khẩu demo thay đổi, phiên cũ bị thu hồi. Nếu chạy máy chủ trực tiếp với `DEMO_MODE=1`, phải cung cấp `DEMO_PASSWORD` gồm ít nhất 8 chữ số qua biến môi trường; không lưu giá trị này trong repo.
 
-Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.vju.ac.vn`, đặt mật khẩu từ 8 đến 256 chữ số và nhập lại mật khẩu. Chữ số 0 ở đầu được giữ nguyên. Bản demo tạo tài khoản và đăng nhập ngay. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất. Bấm tên tài khoản ở đầu trang để xem mã tra cứu tại quầy hoặc đăng xuất.
+Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.vju.ac.vn`, đặt mật khẩu từ 8 đến 256 chữ số và nhập lại mật khẩu. Chữ số 0 ở đầu được giữ nguyên. Ở chế độ vận hành, cần xác nhận mã email nếu đã cấu hình cổng gửi; khi chưa có cổng gửi, quản trị cấp tài khoản. Chế độ thử cho phép tạo tài khoản trong DB thử để diễn tập. Nếu bắt đầu từ một ghế trống, web mở lại bước xác nhận với đúng ghế và giờ sau khi kiểm tra tình trạng mới nhất.
+
+Chạy thử tách biệt bằng `npm run dev:demo`: lệnh này luôn dùng `data-demo/`, bật tài khoản thử và không dùng `DATA_DIR` vận hành. `npm run dev` giữ cấu hình vận hành trong `.env`.
+
+Khi có `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, người dùng có thể chọn **Quên mật khẩu?**, nhận mã qua email và đặt mật khẩu mới. Mã dùng một lần, hết hạn sau 10 phút; thao tác thành công thu hồi mọi phiên cũ. Nếu chưa có cổng email, liên hệ quản trị viên để hỗ trợ.
 
 ## Sử dụng
 
@@ -59,28 +64,28 @@ Sinh viên mới bấm **Đăng ký**, nhập email sinh viên có đuôi `@st.v
 Hạn check-in phải ngắn hơn thời lượng đặt tối thiểu. Hệ thống lưu hạn khi sinh viên đặt chỗ hoặc khi danh sách chờ được cấp chỗ. Đổi cấu hình chỉ thay đổi hạn của các lượt được cấp chỗ sau đó.
 
 Khi nâng cấp SQLite, hệ thống điền hạn còn thiếu theo cấu hình đang lưu, tối đa đến một phút trước khi khung đặt kết thúc và sớm nhất là giờ bắt đầu. Nếu đã có cảnh báo, hạn cách tối đa đến thời điểm cảnh báo đầu tiên để giữ quyền hủy lượt đang chờ. Nếu cấu hình cũ có hạn bằng hoặc vượt thời lượng tối thiểu, máy chủ giảm hạn cho lượt mới xuống thấp hơn thời lượng tối thiểu một phút.
-- **Ảnh thật** vào **Quản trị → Chỗ ngồi và ảnh**, chọn mã chỗ, tải ảnh và kiểm tra cột, hàng. Chỗ mới cần tải ảnh trước khi bật **Đưa vào phục vụ**. Ảnh chấp nhận JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tổng quan cập nhật tại **Khu vực và ảnh**.
+- **Ảnh thật** vào **Quản trị → Chỗ ngồi và ảnh**, chọn mã chỗ, tải ảnh và kiểm tra cột, hàng. Ảnh là tùy chọn; có thể bật **Đưa vào phục vụ** khi chưa có ảnh. Ảnh chấp nhận JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tổng quan cập nhật tại **Khu vực và ảnh**.
 - **Mã QR tại chỗ** dẫn đến hướng dẫn nhận chỗ tại quầy. Trước khi in, đặt `PUBLIC_ORIGIN` thành địa chỉ web mà điện thoại truy cập được.
 - **Danh sách chờ** hiện khi khu vực hết ghế trống trong khung đã chọn. Hệ thống mời theo thứ tự đăng ký và giữ chỗ tối đa 5 phút hoặc đến giờ bắt đầu nếu sớm hơn. Nếu ghế trống muộn, có thể nhận phần giờ còn lại theo bước đặt và thời lượng tối thiểu. Khi phần còn lại quá ngắn, danh sách chờ kết thúc và **Chỗ của tôi** hiển thị lý do, đồng thời gửi thông báo.
 - **Sự cố và báo cáo** nằm ở cuối trang điều phối. Thủ thư có thể lên lịch tạm ngưng từ báo cáo sự cố và xuất thống kê CSV theo ngày, tầng, khu vực và giờ. Tỷ lệ sử dụng dùng số phút có check-in chia cho công suất theo cấu hình chỗ và giờ mở cửa hiện tại, có trừ thời gian tạm ngưng. Báo cáo lịch sử phản ánh cấu hình hiện tại khi quản trị đổi số ghế hoặc giờ mở cửa.
 
 ## Phòng căn tin 512 và mượn dụng cụ
 
-- **Phòng 501** giữ 33 ghế đang sử dụng, gồm A01–A11 sát cửa sổ và B01–B22 trong phòng. **Phòng căn tin 512** có sơ đồ thử theo bản phác thảo, gồm 11 chỗ dọc cửa sổ mang mã `T1-512-W01` đến `W11`, và 24 chỗ quanh sáu bàn mang mã `T1-512-T01-1` đến `T06-4`. Đây là 35 vị trí tạm tính. Bố trí, số lượng và mã cần đối chiếu tại phòng trước khi đưa vào vận hành thật.
+- **Phòng 501** giữ 33 ghế đang sử dụng, gồm A01–A11 sát cửa sổ và B01–B22 trong phòng. **Phòng căn tin 512** có 11 chỗ dọc cửa sổ mang mã `T1-512-W01` đến `W11`, và 24 chỗ quanh sáu bàn mang mã `T1-512-T01-1` đến `T06-4`. Chủ dự án xác nhận tổng 35 vị trí phù hợp thực tế ngày 11/12/2026. Cần đối chiếu mã gắn tại chỗ với sơ đồ trước khi phục vụ rộng rãi.
 - Sinh viên chọn phòng trước khi xem sơ đồ, sau đó chọn từng ghế. Hai người được đặt hai ghế khác nhau cùng giờ. Thủ thư lọc hàng đợi và lịch theo phòng. Trên trang Điều phối, nút **Tạm ngưng phòng** hiển thị các lượt bị ảnh hưởng, cho nhân viên chuyển sang ghế ở phòng khác hoặc hủy và thông báo. Nếu có người đang sử dụng, cần kết thúc lượt đó trước khi tạm ngưng.
-- Quản trị viên vào **Quản trị → Phòng** để đổi tên, kiểu sơ đồ và trạng thái phục vụ. Tại **Chỗ ngồi và ảnh**, sửa vị trí, khu và ảnh ghế. Để đổi mã ghế đã công bố, ẩn mã cũ sau khi xử lý hết lượt tương lai rồi tạo ghế với mã mới để giữ lịch sử mã cũ. Ghế mới cần tải ảnh thật trước khi công bố. Tại **Khu vực và ảnh**, chọn phòng cho khu và tải ảnh tổng quan. Các ảnh chưa được cung cấp để thay có thể tải lên từ các màn hình này. Sơ đồ 512 là sơ đồ vị trí dựa trên bản vẽ của người dùng.
-- **Mượn dụng cụ** hiển thị theo loại với số món có thể mượn ngay / tổng số đang phục vụ. Dữ liệu demo có 3 ổ sạc, 2 mic, 3 dây HDMI và 4 bút bảng; đây là số lượng minh họa cần đối chiếu với Phòng kỹ thuật. Sinh viên bấm **Gửi yêu cầu mượn** trên loại dụng cụ; hệ thống tự giữ một món còn trống trong 2 giờ kể từ lúc gửi và báo cho nhân viên kỹ thuật. Không cần có lượt đặt ghế. Mỗi món vẫn có mã tài sản riêng để tránh mượn trùng.
+- Quản trị viên vào **Quản trị → Phòng** để đổi tên, kiểu sơ đồ và trạng thái phục vụ. Tại **Chỗ ngồi và ảnh**, sửa vị trí, khu và ảnh ghế. Để đổi mã ghế đã công bố, ẩn mã cũ sau khi xử lý hết lượt tương lai rồi tạo ghế với mã mới để giữ lịch sử mã cũ. Ảnh ghế là tùy chọn; ghế có thể được đưa vào phục vụ khi chưa có ảnh. Tại **Khu vực và ảnh**, chọn phòng cho khu và tải ảnh tổng quan. Các ảnh chưa được cung cấp để thay có thể tải lên từ các màn hình này. Sơ đồ 512 là sơ đồ vị trí dựa trên bản vẽ của người dùng.
+- **Mượn dụng cụ** hiển thị theo loại với số món có thể mượn ngay / tổng số đang phục vụ. Chủ dự án xác nhận số lượng vận hành: **20 ổ sạc, 10 mic, 10 dây HDMI, 20 bút bảng**. DB vận hành mới tạo các mã nội bộ `SAC-001`…`SAC-020`, `MIC-001`…`MIC-010`, `HDMI-001`…`HDMI-010`, `BUT-001`…`BUT-020`. Mã món chỉ dùng nội bộ để ngăn hai người mượn cùng một món; giao diện chỉ hiển thị tên loại và số lượng. Sinh viên bấm **Gửi yêu cầu mượn** trên loại dụng cụ; hệ thống tự giữ một món còn trống trong 2 giờ kể từ lúc gửi và báo cho nhân viên kỹ thuật. Không cần có lượt đặt ghế.
 - Trước khi gửi yêu cầu mượn, web hiển thị tên dụng cụ, nơi nhận trả và thời gian dự kiến để sinh viên xác nhận. Luồng đặt ghế cũng hiển thị mã ghế, phòng và khung giờ trước khi xác nhận. Chọn **Quay lại** ở bước này không tạo lượt mới.
-- Nhân viên **Phòng kỹ thuật** duyệt yêu cầu, xác nhận giao, nhận lại, ghi chú tình trạng, tạm ngưng món hỏng, thêm loại hoặc tài sản và tải ảnh. Vai trò này không được xem lịch cá nhân của sinh viên, đặt, duyệt hay điều phối ghế. Thủ thư chỉ xử lý chỗ ngồi. Quản trị viên có cả hai nhóm quyền. Thông báo gần hạn và quá hạn trả được tạo khi máy chủ quét nền. Lịch sử bàn giao nằm trong `equipment_audit`.
-- Khi nâng cấp SQLite, bảng `users` được tạo lại với quyền `technical`, giữ nguyên ID tài khoản và các bản ghi phụ thuộc. Ở chế độ demo, tài khoản `kythuat@thu-vien.example` được thêm nếu chưa tồn tại. Nên sao lưu cơ sở dữ liệu trước khi nâng cấp.
+- Nhân viên **Phòng kỹ thuật** duyệt yêu cầu, xác nhận giao, nhận lại, ghi chú tình trạng, tạm ngưng món hỏng và thêm tên dụng cụ kèm số lượng. Vai trò này được xem lịch sử sử dụng chỗ ngồi theo ngày ở chế độ chỉ đọc, nhưng không thể đặt, duyệt hay điều phối ghế. Thủ thư chỉ xử lý chỗ ngồi. Quản trị viên có cả hai nhóm quyền. Thông báo gần hạn và quá hạn trả được tạo khi máy chủ quét nền. Lịch sử bàn giao nằm trong `equipment_audit`.
+- Khi nâng cấp SQLite, bảng `users` được tạo lại với quyền `technical`, giữ nguyên ID tài khoản và các bản ghi phụ thuộc. Ở chế độ thử, tài khoản `kythuat@thu-vien.example` được thêm nếu chưa tồn tại. Nên sao lưu cơ sở dữ liệu trước khi nâng cấp.
 - Khi nâng cấp dữ liệu cũ, hệ thống tạo hai phòng mới, gắn các khu hiện có với Phòng 501 và giữ nguyên bảng ghế, lượt đặt, tài khoản, thông báo và lịch sử. Các bảng dụng cụ được thêm vào SQLite. Nên sao lưu SQLite bằng công cụ backup trước khi nâng cấp.
 
 ## Cấu hình triển khai
 
-Khi nâng cấp từ sơ đồ cũ, lịch đặt đi theo vị trí ghế. Mã A12 đổi thành B12, mã B12 cũ thành B13, còn C01–C09 đổi thành B14–B22. Khi nâng cấp từ bản có phòng nhóm, SQLite ẩn các phòng khỏi sơ đồ và quản trị. Hệ thống giữ mã và lịch sử đã xử lý, kết thúc lượt đang sử dụng, hủy lượt tương lai hoặc lượt chờ phòng nhóm còn mở và thông báo cho tài khoản liên quan. Hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh thật đã tải vẫn được giữ. Báo cáo PDF và slide trong hồ sơ CSE3045 mô tả các tag đã chốt trước thay đổi này.
+Khi nâng cấp từ sơ đồ cũ, lịch đặt đi theo vị trí ghế. Mã A12 đổi thành B12, mã B12 cũ thành B13, còn C01–C09 đổi thành B14–B22. Khi nâng cấp từ bản có phòng nhóm, SQLite ẩn các phòng khỏi sơ đồ và quản trị. Hệ thống giữ mã và lịch sử đã xử lý, kết thúc lượt đang sử dụng, hủy lượt tương lai hoặc lượt chờ phòng nhóm còn mở và thông báo cho tài khoản liên quan. Hệ thống dùng tầng có mã nhỏ nhất để nhận lượt mới và giữ các lượt cũ trong lịch sử. Ảnh thật đã tải vẫn được giữ.
 
 - Dùng một tiến trình máy chủ chạy liên tục với thư mục `DATA_DIR` trên ổ lưu trữ bền vững. Máy chủ xử lý hết hạn lượt, hàng chờ và thông báo khi trình duyệt đóng. Sau khi dịch vụ dừng, lần khởi động tiếp theo xử lý các lượt quá hạn và phần giờ còn lại trước khi bắt đầu nhận yêu cầu. Các trình duyệt nhận thông báo thay đổi qua SSE và tải lại dữ liệu sau khi kết nối lại. Nếu chạy sau reverse proxy, đặt `SECURE_COOKIE=1`, dùng HTTPS và tắt buffering tại `/api/events`.
-- Khi chuẩn bị dùng thật, đặt `DEMO_MODE=0` và chọn **thư mục dữ liệu mới**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Để mở tự đăng ký cho sinh viên VJU, cấu hình `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, rồi khởi động lại. Sinh viên xác nhận mã 6 chữ số gửi về hộp thư trường trước khi được cấp phiên. Mã dùng một lần, hết hạn sau 10 phút hoặc khi khởi động lại máy chủ. Khi chưa cấu hình, dùng tài khoản do quản trị viên cấp. Quyền nhân viên do quản trị viên cấp. Tích hợp SSO sau khi trường cung cấp dịch vụ.
+- Chế độ vận hành dùng `DEMO_MODE=0` và **thư mục dữ liệu riêng**. Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` cho lần khởi tạo đầu. Để mở tự đăng ký cho sinh viên VJU, cấu hình `MAIL_GATEWAY` và `MAIL_GATEWAY_KEY`, rồi khởi động lại. Sinh viên xác nhận mã 6 chữ số gửi về hộp thư trường trước khi được cấp phiên. Mã dùng một lần, hết hạn sau 10 phút hoặc khi khởi động lại máy chủ. Khi chưa cấu hình, dùng tài khoản do quản trị viên cấp. Quyền nhân viên do quản trị viên cấp. Tích hợp SSO sau khi trường cung cấp dịch vụ.
 - Thông báo trong ứng dụng hoạt động với cấu hình mặc định. Để gửi email, cấu hình `MAIL_GATEWAY` với URL HTTPS của cổng email trường và `MAIL_GATEWAY_KEY`. Cổng nhận POST JSON `{ "to", "subject", "text" }` với Bearer token và tiêu đề `Idempotency-Key`. Tài khoản demo không nhận email.
 - SQLite lưu lịch đặt, lượt trực tiếp, khoảng tạm ngưng, ảnh và nhật ký. Ràng buộc ở bảng `bookings` từ chối các khoảng giao nhau theo ghế và tài khoản. Có thể sao lưu cơ sở dữ liệu bằng công cụ backup SQLite hoặc đặt lịch dừng máy chủ trước khi sao chép tệp dữ liệu.
 

@@ -1,9 +1,4 @@
-<!doctype html>
-<html lang="vi">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trình bày CSE3045 · Đặt chỗ thư viện</title>
-<style>
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trình bày CSE3045 · Thư viện VJU</title><style>
 @page{size:13.333in 7.5in;margin:0}
 *{box-sizing:border-box}
 body{margin:0;background:#101d2a;color:#193047;font:22px/1.36 "Segoe UI",Arial,sans-serif;scroll-snap-type:y mandatory}
@@ -50,97 +45,7 @@ code{font:.82em Consolas,monospace}
   .photo-credit{text-align:right}
   .demo img{max-height:3.85in}
 }
-</style>
-<main>
-<section class="slide cover">
-<div>
-<p class="eyebrow">CSE3045 · Dự án cá nhân</p>
-<h1>Đặt chỗ ngồi tại thư viện</h1>
-<p>Một lịch chung cho sinh viên và thủ thư</p>
-</div>
-<img src="../../public/library.png" alt="Ảnh minh họa thư viện">
-<p class="photo-credit">Ảnh minh họa tạo bằng ImageGen</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Bài toán</p>
-<h2>Hai luồng, cùng một lịch</h2>
-<div class="grid">
-<div class="stage"><h3>Sinh viên</h3><p>Xem mã, ảnh và tiện ích. Đặt đủ khoảng giờ cần học.</p></div>
-<div class="stage"><h3>Thủ thư</h3><p>Xếp người đến quầy, xác nhận check-in và đổi ghế khi cần.</p></div>
-<div class="stage"><h3>Hệ thống</h3><p>Kiểm tra ghế trước khi ghi và cập nhật hai phiên sau khi ghi.</p></div>
-</div>
-<p class="foot">Nguồn · PROJECT, US-01 đến US-08</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Kế hoạch</p>
-<h2>Lộ trình 4 tuần, 50 giờ dự kiến</h2>
-<div class="grid four">
-<div class="stage"><h3>Tuần 1 · 9 giờ</h3><p>Phạm vi, user story, dữ liệu.</p></div>
-<div class="stage"><h3>Tuần 2 · 14 giờ</h3><p>Schema, API và luồng sinh viên.</p></div>
-<div class="stage"><h3>Tuần 3 · 15 giờ</h3><p>Điều phối, SSE và các ca lỗi.</p></div>
-<div class="stage"><h3>Tuần 4 · 12 giờ</h3><p>Nghiệm thu, báo cáo, diễn tập.</p></div>
-</div>
-<p class="next">Mốc Git đã xác minh ngày 04/12/2026. Hồ sơ lịch sử từng tuần còn thiếu.</p>
-<p class="foot">Nguồn · PLAN, WBS và nhật ký mốc thật</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Kiến trúc</p>
-<h2>SQLite quyết định lượt đặt nào được ghi</h2>
-<div class="grid">
-<div class="stage"><h3>Trình duyệt</h3><p>Chọn khoảng và gửi mã ghế. Chờ máy chủ xác nhận.</p></div>
-<div class="stage"><h3>Node.js</h3><p>Kiểm quyền và giờ phục vụ. Gửi revision qua SSE.</p></div>
-<div class="stage"><h3>SQLite</h3><p>Trigger chặn khoảng giao nhau. Đổi ghế chạy trong một giao dịch.</p></div>
-</div>
-<p class="next">09:00–10:00 và 10:00–11:00 nối tiếp hợp lệ. Hai khoảng giao nhau nhận một 201 và một 409.</p>
-<p class="foot">Nguồn · ARCHITECTURE, schema.sql, kiểm thử T01/T05</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Demo</p>
-<h2>Một lượt trực tiếp cập nhật hai phiên</h2>
-<div class="demo">
-<div><ol><li>Sinh viên đặt T1-A03 và xem lịch cá nhân.</li><li>Thủ thư xếp khách ở T1-A05.</li><li>Sơ đồ sinh viên đổi sang “Đang sử dụng” cho T1-A05.</li></ol></div>
-<figure><img src="../evidence/staff-dispatch.png" alt="Trang điều phối có lượt trực tiếp T1-A05"><figcaption>Phiên điều phối trong bài kiểm tra Chrome, giờ mô phỏng.</figcaption></figure>
-</div>
-<p class="foot">Nguồn · B01, ảnh staff-dispatch.png và student-realtime.png</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Kiểm chứng</p>
-<h2>Lượt trùng bị chặn và lượt gốc được giữ</h2>
-<div class="grid">
-<div class="stage"><p class="mark">7/7</p><h3>Ca API và dữ liệu đạt</h3><p>Gồm quyền, giờ, hàng chờ, QR và CSV.</p></div>
-<div class="stage"><p class="mark">2</p><h3>Phiên Chrome</h3><p>390 px và 1440 px, cập nhật qua SSE.</p></div>
-<div class="stage"><p class="mark">409</p><h3>Lỗi xung đột</h3><p>Đổi sang ghế bận quay lui giao dịch và giữ ghế cũ.</p></div>
-</div>
-<p class="foot">Nguồn · TEST-REPORT và log kiểm thử ngày 04/12/2026</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Bàn giao</p>
-<h2>Chạy bản nộp và chuẩn bị vận hành</h2>
-<div class="grid two">
-<div class="stage"><h3>Trình bày từ tag</h3><p><code>v1.0.0-cse3045</code></p><p><code>npm ci</code>, <code>npm start</code>, <code>npm test</code></p><p>README, hồ sơ và kịch bản demo nằm trong repo.</p></div>
-<div class="stage"><h3>Điều kiện dùng thật</h3><p>Ảnh theo mã, SSO và email trường. Kiểm thử tải, HTTPS và sao lưu.</p><p>Quyền truy cập của người chấm cần xác nhận.</p></div>
-</div>
-<p class="foot">Nguồn · RELEASE và README</p>
-</section>
-
-<section class="slide">
-<p class="eyebrow">Hỏi đáp</p>
-<h2>Một chức năng đi qua mã nguồn thế nào?</h2>
-<div class="grid">
-<div class="stage"><h3>Từ giao diện</h3><p>Mở <code>refreshAvailability</code> và đọc khung thời gian theo bộ lọc.</p></div>
-<div class="stage"><h3>Đến dữ liệu</h3><p>Theo luồng ghi trong <code>library.mjs</code> và trigger kiểm xung đột.</p></div>
-<div class="stage"><h3>Đến bằng chứng</h3><p>Giải thích ca 201/409 và quay lui khi đổi sang ghế bận.</p></div>
-</div>
-<p class="foot">Câu hỏi và kịch bản bổ sung · docs/DEMO.md</p>
-</section>
-</main>
-<script>
+</style><main><section class="slide cover"><div><p class="eyebrow">CSE3045 · Dự án cá nhân</p><h1>Đặt chỗ ngồi và mượn dụng cụ</h1><p>Phòng 501, Phòng căn tin 512 · một lịch chung</p><p>Ứng dụng 1.0.2 · 11/12/2026</p></div><img src="../evidence/2026-12-11/browser/one-floor-desktop.png" alt="Giao diện Phòng 501 trong Chrome"><p class="photo-credit">Ảnh chụp giao diện thử, không phải ảnh phòng thật</p></section><section class="slide"><p class="eyebrow">Bài toán và phạm vi</p><h2>Đặt từng ghế, không giữ cả phòng</h2><div class="grid"><div class="stage"><p class="mark">33</p><h3>Phòng 501</h3><p>Dãy A/B; chọn theo giờ.</p></div><div class="stage"><p class="mark">35</p><h3>Phòng 512</h3><p>11 chỗ cửa sổ, 24 chỗ quanh sáu bàn.</p></div><div class="stage"><p class="mark">4</p><h3>Vai trò</h3><p>Sinh viên, thủ thư, kỹ thuật, quản trị.</p></div></div><p class="next">Vị trí và số lượng theo xác nhận chủ dự án; chưa khảo sát độc lập tại trường.</p><p class="foot">Nguồn · docs/PROJECT.md</p></section><section class="slide"><p class="eyebrow">Luồng sử dụng</p><h2>Một lịch chung cho hai kênh</h2><div class="grid"><div class="stage"><h3>Sinh viên</h3><p>Chọn phòng/ghế/giờ → xác nhận → quản lý lượt của mình.</p></div><div class="stage"><h3>Thủ thư</h3><p>Duyệt chỗ, xác nhận đã đến, xếp trực tiếp và xử lý quá hạn.</p></div><div class="stage"><h3>Hệ thống</h3><p>SQLite kiểm trùng; SSE báo thay đổi cho các phiên.</p></div></div><p class="next">Duyệt và xác nhận có mặt là hai thao tác khác nhau.</p><p class="foot">Nguồn · PROJECT US01–US06; ARCHITECTURE</p></section><section class="slide"><p class="eyebrow">Kế hoạch và thực tế</p><h2>50 giờ dự kiến, tiến độ có bằng chứng</h2><div class="grid four"><div class="stage"><h3>Tuần 1 · 9 giờ</h3><p>Ý tưởng và yêu cầu.</p></div><div class="stage"><h3>Tuần 2 · 14 giờ</h3><p>Schema và luồng sinh viên.</p></div><div class="stage"><h3>Tuần 3 · 15 giờ</h3><p>Điều phối, 512 và dụng cụ.</p></div><div class="stage"><h3>Tuần 4 · 12 giờ</h3><p>Test, nghiệm thu, báo cáo.</p></div></div><p class="next">Git bắt đầu bằng snapshot 04/12; không có chứng cứ viết mã từ đầu trong bốn tuần. 11/12 có 32 ca và Chrome đạt.</p><p class="foot">Nguồn · docs/PLAN.md; git log</p></section><section class="slide"><p class="eyebrow">Kiến trúc</p><h2>SQLite quyết định lượt nào được ghi</h2><div class="grid"><div class="stage"><h3>Browser</h3><p>HTML/CSS/JS gửi yêu cầu và tải lại khi SSE báo revision.</p></div><div class="stage"><h3>Node.js</h3><p>Kiểm phiên, quyền, giờ, quy tắc; quét quá hạn nền.</p></div><div class="stage"><h3>SQLite</h3><p>Giao dịch và trigger chặn trùng ghế, lịch sinh viên, món dụng cụ.</p></div></div><p class="next">Hai khoảng liền nhau hợp lệ; hai khoảng giao nhau chỉ một lượt được xác nhận.</p><p class="foot">Nguồn · ARCHITECTURE; schema.sql</p></section><section class="slide"><p class="eyebrow">Sản phẩm</p><h2>Phòng 512 có sơ đồ riêng</h2><div class="demo"><div><ol><li>Chọn Phòng 512 và khung giờ.</li><li>Hai sinh viên đặt hai ghế khác nhau cùng giờ.</li><li>Hai người tranh một ghế: một 201, một 409.</li></ol></div><figure><img src="../evidence/2026-12-11/browser/canteen-512.png" alt="Sơ đồ Phòng 512"><figcaption>Ảnh chụp Chrome từ dữ liệu fixture.</figcaption></figure></div><p class="foot">Nguồn · ca Phòng 512; ảnh bằng chứng 11/12</p></section><section class="slide"><p class="eyebrow">Mượn dụng cụ</p><h2>Kho hiển thị theo loại và số lượng</h2><div class="demo"><div><ol><li>Bốn loại: 20 ổ sạc, 10 mic, 10 HDMI, 20 bút bảng trong DB vận hành mới.</li><li>Kỹ thuật thêm tên và số lượng, không nhập mã món.</li><li>Yêu cầu đang xử lý tách khỏi lịch đã trả/hủy.</li></ol></div><figure><img src="../evidence/2026-12-11/browser/equipment-technical.png" alt="Giao diện Phòng kỹ thuật"><figcaption>Mã món chỉ lưu nội bộ để chống mượn trùng.</figcaption></figure></div><p class="foot">Nguồn · equipment.mjs; ca quyền kỹ thuật</p></section><section class="slide"><p class="eyebrow">Phân quyền</p><h2>Kỹ thuật xem lịch nhưng không sửa ghế</h2><div class="grid"><div class="stage"><h3>Thủ thư</h3><p>Điều phối và lịch theo ngày, xem người đặt.</p></div><div class="stage"><h3>Kỹ thuật</h3><p>Lịch sử chỗ ngồi chỉ đọc; xử lý mượn/trả.</p></div><div class="stage"><h3>Sinh viên</h3><p>Chỉ thấy lịch của mình; không thấy danh tính trên sơ đồ.</p></div></div><p class="next">API sửa ghế bằng tài khoản kỹ thuật trả 404; hàng đợi điều phối trả 403.</p><p class="foot">Nguồn · test/library.test.mjs; scripts/check-browser.mjs</p></section><section class="slide"><p class="eyebrow">Kiểm chứng</p><h2>32 ca tự động, hai phiên Chrome</h2><div class="grid"><div class="stage"><p class="mark">32/32</p><h3>Node test</h3><p>Quyền, trùng lịch, migration, dụng cụ, email giả.</p></div><div class="stage"><p class="mark">2</p><h3>Phiên Chrome</h3><p>390/1440 px, SSE và phiên bị thu hồi.</p></div><div class="stage"><p class="mark">409</p><h3>Xung đột</h3><p>Ghế bận giữ nguyên lượt cũ khi đổi thất bại.</p></div></div><p class="foot">Nguồn · docs/TEST-REPORT.md; evidence/2026-12-11</p></section><section class="slide"><p class="eyebrow">Bàn giao</p><h2>Đạt cục bộ, chưa nghiệm thu tại trường</h2><div class="grid two"><div class="stage"><h3>Chạy bản hiện tại</h3><p><code>npm ci</code> · <code>npm run dev:demo</code> · <code>npm test</code></p><p>Demo tách <code>data-demo/</code> khỏi dữ liệu vận hành.</p></div><div class="stage"><h3>Chưa xác minh</h3><p>Gateway trường, HTTPS, tải lớn, điện thoại thật, backup/restore, quyền repo và tag nộp.</p></div></div><p class="next">Push GitHub gần nhất bị bộ duyệt tự động từ chối do commit chứa mật khẩu demo.</p><p class="foot">Nguồn · docs/RELEASE.md; README.md</p></section><section class="slide"><p class="eyebrow">Hỏi đáp</p><h2>Giải thích được từng quyết định</h2><div class="grid"><div class="stage"><h3>Vì sao một lịch?</h3><p>Online và trực tiếp cùng kiểm xung đột trong SQLite.</p></div><div class="stage"><h3>Vì sao mã món nội bộ?</h3><p>Chặn cấp trùng; giao diện chỉ cần loại và số lượng.</p></div><div class="stage"><h3>Phần tự thực hiện?</h3><p>Chủ dự án xác nhận tham gia mọi phần; Codex hỗ trợ mã và tài liệu.</p></div></div><p class="foot">Nguồn · PROJECT, ARCHITECTURE, WORKLOG, DEMO</p></section></main><script>
 const slides = [...document.querySelectorAll('.slide')];
 document.addEventListener('keydown', event => {
   const key = event.key;
@@ -152,5 +57,4 @@ document.addEventListener('keydown', event => {
     : current + (['ArrowRight','ArrowDown','PageDown'].includes(key) ? 1 : -1);
   slides[Math.max(0, Math.min(target, slides.length - 1))].scrollIntoView();
 });
-</script>
-</html>
+</script></html>

@@ -1,5 +1,7 @@
 # Bằng chứng nâng cấp Phòng 501
 
+> Nhật ký kiểm thử của các mốc trước 11/12/2026. Số ca và ảnh trong tài liệu này thuộc lần chạy khi đó; bản nộp hiện hành dùng [TEST-REPORT](TEST-REPORT.md) và [log 11/12](evidence/2026-12-11/).
+
 ## Hàng đợi xử lý tại quầy
 
 Demo dùng hai phiên thủ thư và một phiên sinh viên với giờ Việt Nam giả lập. Tạo lượt 09:00–10:00, để đồng hồ qua 09:15 rồi vào **Điều phối → Cần xử lý → Hủy chỗ quá hạn** và xác nhận. Lượt biến mất ở cả hai phiên thủ thư. Sinh viên khác đặt thành công phần 09:30–10:00.

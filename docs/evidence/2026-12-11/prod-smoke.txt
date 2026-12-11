@@ -1,0 +1,4 @@
+Ngày kiểm: 11/12/2026
+Lệnh: chạy node server.mjs với DEMO_MODE=0, DATA_DIR mới, ADMIN_EMAIL và ADMIN_PASSWORD thử cục bộ; gọi GET /api/catalog, POST /api/login, GET /api/equipment trong cùng tiến trình kiểm.
+Kết quả: {"demo":false,"spaces":[{"id":501,"enabled":1},{"id":512,"enabled":1}],"login":200,"types":[{"name":"Bút bảng","total":20},{"name":"Dây HDMI","total":10},{"name":"Mic","total":10},{"name":"Ổ sạc","total":20}]}
+Tài khoản và DB dùng cho phép thử không thuộc dữ liệu vận hành hoặc repo.

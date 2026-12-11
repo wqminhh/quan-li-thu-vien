@@ -21,7 +21,7 @@ const labels = { free: 'Còn trống', reserved: 'Đã đặt', active: 'Đang s
   closed: 'Ngoài giờ', cancelled: 'Đã hủy', denied: 'Từ chối nhận chỗ', present: 'Đã xác nhận có mặt',
   released: 'Đã trả chỗ', expired: 'Quá hạn check-in', completed: 'Đã kết thúc' };
 const arrivalInstruction = 'Đến quầy trước giờ đặt 5–10 phút và báo mã chỗ để thủ thư xác nhận bạn đã đến. Vào ngồi từ giờ đã đặt sau khi được xác nhận.';
-const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dung-cu': 'Mượn dụng cụ', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
+const pages = { 'dat-cho': 'Đặt chỗ ngồi', 'cho-cua-toi': 'Chỗ của tôi', 'dung-cu': 'Mượn dụng cụ', 'lich-su': 'Lịch sử sử dụng', 'dieu-phoi': 'Điều phối', 'quan-tri': 'Quản trị' };
 const minute = 60_000;
 const day = 1_440 * minute;
 const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -137,6 +137,7 @@ function signIn(after, mode = 'login', email = '') {
     + '<p class="error" role="alert"></p><button class="button" type="submit">' + (signup && config.verify ? 'Gửi mã xác nhận' : action) + '</button></form>'
     + (config?.enabled ? '<p class="auth-switch">' + (signup ? 'Đã có tài khoản?' : 'Chưa có tài khoản?')
       + ' <button id="switch-auth" type="button">' + (signup ? 'Đăng nhập' : 'Đăng ký') + '</button></p>' : '')
+    + (!signup && config?.passwordReset ? '<p class="auth-switch"><button id="forgot-password" type="button">Quên mật khẩu?</button></p>' : '')
     + (!signup && state.catalog?.demo ? '<details class="auth-demo"><summary>Dùng tài khoản thử</summary><div class="demo-logins">'
       + [['sinhvien', 'Sinh viên'], ['sinhvien2', 'Sinh viên 2'], ['thuthu', 'Thủ thư'], ['kythuat', 'Phòng kỹ thuật'], ['admin', 'Quản trị']]
         .map(([key, text]) => '<button class="button secondary" type="button" data-demo="' + key + '">' + text + '</button>').join('') + '</div></details>' : ''));
@@ -156,6 +157,7 @@ function signIn(after, mode = 'login', email = '') {
   }
   form.elements.email.focus();
   if ($('#switch-auth')) $('#switch-auth').onclick = () => signIn(after, signup ? 'login' : 'register', form.elements.email.value);
+  if ($('#forgot-password')) $('#forgot-password').onclick = () => showPasswordReset(form.elements.email.value);
   $('#show-password').onclick = event => {
     const show = form.elements.password.type === 'password';
     form.elements.password.type = show ? 'text' : 'password';
@@ -165,8 +167,7 @@ function signIn(after, mode = 'login', email = '') {
   };
   document.querySelectorAll('[data-demo]').forEach(button => button.onclick = () => {
     form.elements.email.value = button.dataset.demo + '@thu-vien.example';
-    form.elements.password.value = 'ThuVien123!';
-    form.requestSubmit();
+    form.elements.password.focus();
   });
   async function finish(activeForm) {
     const resume = modal.open && activeForm.isConnected;
@@ -192,6 +193,31 @@ function signIn(after, mode = 'login', email = '') {
     modalForm(async data => {
       await api('/api/register', 'POST', { ...credentials, code: data.get('code') });
       await finish(verifyForm);
+    });
+  });
+}
+
+function showPasswordReset(email = '') {
+  dialog('Khôi phục mật khẩu', '<form class="auth-form"><p>Nhập email tài khoản để nhận mã khôi phục.</p>'
+    + '<label>Email<input name="email" type="email" autocomplete="username" maxlength="160" required></label>'
+    + '<p class="error" role="alert"></p><button class="button" type="submit">Gửi mã</button></form>');
+  const form = $('.auth-form');
+  form.elements.email.value = email;
+  form.elements.email.focus();
+  modalForm(async values => {
+    const address = values.get('email').trim().toLowerCase();
+    await api('/api/password-reset/request', 'POST', { email: address });
+    dialog('Nhập mã khôi phục', '<p>Nếu email có tài khoản, mã đã được gửi. Mã có hiệu lực trong 10 phút.</p>'
+      + '<form class="auth-form"><label>Mã 6 chữ số<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>'
+      + '<label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>'
+      + '<label>Nhập lại mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>'
+      + '<p class="error" role="alert"></p><button class="button" type="submit">Đặt lại mật khẩu</button></form>');
+    $('.auth-form').elements.code.focus();
+    modalForm(async data => {
+      await api('/api/password-reset/confirm', 'POST', { email: address, ...Object.fromEntries(data) });
+      modal.close();
+      toast('Đã đổi mật khẩu. Vui lòng đăng nhập lại.');
+      signIn(null, 'login', address);
     });
   });
 }
@@ -308,6 +334,7 @@ function renderSessionControls() {
   $('[data-page="quan-tri"]').hidden = !viewer || !['staff','admin'].includes(viewer.role);
   $('[data-page="dat-cho"]').hidden = viewer?.role === 'technical';
   $('[data-page="cho-cua-toi"]').hidden = viewer?.role === 'technical';
+  $('[data-page="lich-su"]').hidden = viewer?.role !== 'technical';
   renderAccount(viewer);
   $('#notifications').hidden = !viewer;
   $('#register').hidden = Boolean(viewer) || !registration?.enabled;
@@ -933,6 +960,7 @@ function route() {
   const params = new URLSearchParams(query);
   const qr = /^check-in=([a-f0-9]{40})$/.exec(page);
   if (!(page in pages)) page = 'dat-cho';
+  if (page === 'lich-su' && user?.role !== 'technical') page = 'dung-cu';
   if (page === 'dieu-phoi' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
   if (page === 'quan-tri' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
   if (user?.role === 'technical' && ['dat-cho','cho-cua-toi'].includes(page)) page = 'dung-cu';
@@ -1021,6 +1049,12 @@ function route() {
         + '</div><br><div id="records" class="records"></div><div id="personal" class="supplement-grid"></div>'
         : '<div class="panel record"><p>Đăng nhập để xem và quản lý lượt đặt của bạn.</p><div><button id="own-login" class="button">Đăng nhập</button></div></div>');
     if (!user) $('#own-login').onclick = () => signIn();
+  } else if (page === 'lich-su') {
+    other.innerHTML = '<div class="page-heading"><h1>Lịch sử sử dụng chỗ ngồi</h1><label>Ngày xem lịch<input id="technical-history-date" type="date" value="'
+      + zoneDate(state.catalog.now) + '"></label></div><p class="muted">Chỉ xem lịch; thủ thư xử lý mọi thay đổi chỗ ngồi.</p>'
+      + '<div id="technical-history" class="records"></div>';
+    $('#technical-history-date').onchange = () => void refreshTechnicalHistory();
+    void refreshTechnicalHistory();
   } else if (page === 'dung-cu') {
     void showEquipment(other,{api,esc,toast,viewer:user,time,dateLabel,confirmRequest:confirmEquipmentRequest});
   } else if (page === 'quan-tri') {
@@ -1037,6 +1071,24 @@ function route() {
   return availabilityReady;
 }
 
+async function refreshTechnicalHistory() {
+  if (state.page !== 'lich-su' || state.catalog?.viewer?.role !== 'technical') return;
+  const node = $('#technical-history');
+  const date = $('#technical-history-date')?.value;
+  if (!node || !date) return;
+  const version = state.requests;
+  try {
+    const rows = await api('/api/bookings?date=' + encodeURIComponent(date));
+    if (state.requests !== version || node !== $('#technical-history')) return;
+    node.innerHTML = rows.length ? rows.map(item => '<article class="record panel"><h3>' + esc(item.seat_id)
+      + ' · ' + esc(item.space_name || item.zone_name) + '</h3><p>' + period(item.starts,item.ends)
+      + ' · ' + esc(labels[item.status] || item.status) + '</p><p><strong>'
+      + esc(item.name || item.guest || 'Khách') + '</strong>'
+      + (item.student_code ? ' · ' + esc(item.student_code) : '') + '</p></article>').join('')
+      : '<div class="panel empty">Chưa có lượt sử dụng trong ngày này.</div>';
+  } catch (error) { if (node === $('#technical-history')) node.textContent = error.message; }
+}
+
 function queueRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
@@ -1044,6 +1096,7 @@ function queueRefresh() {
       await loadCatalog();
       if (!state.page || (['quan-tri','dieu-phoi'].includes(state.page) && (!state.catalog.viewer || !['staff','admin'].includes(state.catalog.viewer.role)))) route();
       await Promise.all([refreshAvailability(), refreshAgenda(), refreshPersonal(), refreshDispatchQueue()]);
+      if (state.page==='lich-su') void refreshTechnicalHistory();
       if (state.page==='dung-cu') void showEquipment($('#other-page'),{api,esc,toast,viewer:state.catalog.viewer,time,dateLabel,confirmRequest:confirmEquipmentRequest});
     } catch (error) {
       if (error.name !== 'AbortError') connection(false);

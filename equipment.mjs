@@ -54,6 +54,21 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
         requireValue(actor.role==='admin','Chỉ quản trị viên được đổi quy định mượn.',403);
         requireValue(body.allow_standalone===0 || body.allow_standalone===1,'Cấu hình không hợp lệ.');
         run('UPDATE equipment_settings SET allow_standalone=? WHERE id=1',body.allow_standalone);
+      } else if (body.type==='stock') {
+        const name=String(body.name||'').trim().slice(0,80);
+        const quantity=Number(body.quantity);
+        requireValue(name && Number.isInteger(quantity) && quantity>=1 && quantity<=100,
+          'Nhập tên dụng cụ và số lượng từ 1 đến 100.');
+        let category=get('SELECT id,fixed FROM equipment_types WHERE name=? COLLATE NOCASE',name);
+        requireValue(!category || !category.fixed,'Loại này không được cho mượn.');
+        if (!category) {
+          const id=run('INSERT INTO equipment_types(name,fixed) VALUES(?,0)',name).lastInsertRowid;
+          category={id,fixed:0};
+        }
+        for (let index=0;index<quantity;index++) {
+          const id='EQ-'+randomBytes(12).toString('hex').toUpperCase();
+          run('INSERT INTO equipment_items(id,type_id,location) VALUES(?,?,?)',id,category.id,'Phòng kỹ thuật');
+        }
       } else if (body.type==='category') {
         const name=String(body.name||'').trim().slice(0,80);
         requireValue(name,'Nhập tên loại dụng cụ.');
@@ -215,6 +230,17 @@ export function equipmentService(db, { clock, enforceSlot, change, demo }) {
       }
     }
     run("UPDATE equipment_items SET location='Phòng kỹ thuật' WHERE id LIKE 'DEMO-%' AND location='Quầy thủ thư'");
+  } else if (!get('SELECT 1 FROM equipment_items LIMIT 1')) {
+    for (const [name, prefix, count] of [
+      ['Ổ sạc', 'SAC', 20], ['Mic', 'MIC', 10], ['Dây HDMI', 'HDMI', 10], ['Bút bảng', 'BUT', 20]
+    ]) {
+      run('INSERT OR IGNORE INTO equipment_types(name,fixed) VALUES(?,0)', name);
+      const type = get('SELECT id FROM equipment_types WHERE name=?', name);
+      for (let number = 1; number <= count; number++) {
+        run('INSERT INTO equipment_items(id,type_id,location,note) VALUES(?,?,?,?)',
+          prefix + '-' + String(number).padStart(3, '0'), type.id, 'Phòng kỹ thuật', '');
+      }
+    }
   }
   return {list,configure,request,action,setState,sweep,photo};
 }

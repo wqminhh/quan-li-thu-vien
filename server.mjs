@@ -167,6 +167,16 @@ export function makeServer(library, { secure = false, sweepMs = 1000, mailGatewa
           return;
         }
       }
+      if (pathname === '/api/password-reset/request' && method === 'POST') {
+        limitAttempts(pathname + ':' + request.socket.remoteAddress);
+        return json(await registration.requestReset(await readJson(request)));
+      }
+      if (pathname === '/api/password-reset/confirm' && method === 'POST') {
+        limitAttempts(pathname + ':' + request.socket.remoteAddress);
+        const result = registration.confirmReset(await readJson(request));
+        broadcast();
+        return json(result);
+      }
       if (['/api/login', '/api/register'].includes(pathname) && method === 'POST') {
         limitAttempts(pathname + ':' + request.socket.remoteAddress);
         const body = await readJson(request);
@@ -286,8 +296,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const directory = resolve(process.env.DATA_DIR || './data');
   mkdirSync(directory, { recursive: true });
   const library = openLibrary(resolve(directory, 'library.sqlite'), {
-    demo: process.env.DEMO_MODE !== '0', adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD
+    demo: process.env.DEMO_MODE === '1', demoPassword: process.env.DEMO_PASSWORD,
+    adminEmail: process.env.ADMIN_EMAIL, adminPassword: process.env.ADMIN_PASSWORD
   });
+  if (!library.demo) {
+    const sample = library.db.prepare("SELECT 1 FROM users WHERE email LIKE '%@thu-vien.example' LIMIT 1").get();
+    const admin = library.db.prepare("SELECT 1 FROM users WHERE role='admin' AND enabled=1 LIMIT 1").get();
+    if (sample || !admin) {
+      library.db.close();
+      throw new Error(sample
+        ? 'Dữ liệu còn tài khoản thử. Hãy dùng DATA_DIR riêng cho vận hành và tạo tài khoản quản trị thật.'
+        : 'Chưa có quản trị viên. Đặt ADMIN_EMAIL và ADMIN_PASSWORD cho lần khởi tạo đầu.');
+    }
+  }
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
   const server = makeServer(library, { secure: process.env.SECURE_COOKIE === '1',

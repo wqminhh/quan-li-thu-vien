@@ -15,18 +15,7 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
     +'<p>Nhận và trả tại Phòng kỹ thuật · Dự kiến mượn 2 giờ</p>'
     +(viewer.role==='student'?'<button class="button equipment-quick" type="button" data-request="'+type.id+'"'
       +(type.available?'':' disabled')+'>Gửi yêu cầu mượn</button>':'')+'</div></article>').join('');
-  const itemCards=staff?data.items.map(item=>{
-    const status=item.state==='ready'?'Sẵn sàng':item.state==='maintenance'?'Tạm ngưng':'Ngừng phục vụ';
-    return '<article class="equipment-item"><div class="equipment-item-visual">'
-      +(item.photo?'<img src="'+esc(item.photo)+'" alt="Ảnh '+esc(item.id)+'">':'<span aria-hidden="true">DC</span>')
-      +'</div><div class="equipment-item-body"><div class="equipment-item-heading"><div><span class="equipment-code">'+esc(item.id)+'</span><h3>'+esc(item.name)+'</h3></div>'
-      +'<span class="equipment-status '+(item.state==='ready'?'is-ready':'is-unavailable')+'">'+status+'</span></div>'
-      +'<p>Nơi nhận trả · '+esc(item.location)+'</p>'+(item.note?'<p>'+esc(item.note)+'</p>':'')
-      +(staff?'<div class="equipment-item-actions"><button class="button secondary" data-state="'+esc(item.id)+'" data-next="'+(item.state==='ready'?'maintenance':'ready')+'">'
-        +(item.state==='ready'?'Tạm ngưng':'Đưa vào phục vụ')+'</button><label>Thay ảnh<input type="file" accept="image/jpeg,image/png,image/webp" data-photo="'+esc(item.id)+'"></label></div>':'')
-      +'</div></article>';
-  }).join(''):'';
-  const loanCards=data.loans.map(loan=>'<article class="equipment-loan"><div class="equipment-loan-main"><span class="equipment-code">'+esc(loan.item_id)+'</span>'
+  const renderLoans=loans=>loans.map(loan=>'<article class="equipment-loan"><div class="equipment-loan-main"><span class="equipment-code">PHÒNG KỸ THUẬT</span>'
     +'<h3>'+esc(loan.name)+'</h3><p>'+dateLabel(loan.starts)+' · '+time(loan.starts)+'–'+time(loan.ends)+'</p>'
     +(staff?'<p>'+esc(loan.student_name)+' · '+esc(loan.student_code||'')+'</p>':'')+'</div>'
     +'<div class="equipment-loan-side"><span class="equipment-status '+(loan.state==='handed'?'is-ready':'')+'">'+label[loan.state]+'</span>'
@@ -34,20 +23,20 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
     +'<div class="actions">'+actions(loan).map(action=>'<button class="button secondary" data-loan="'+loan.id
       +'" data-action="'+action+'">'+({approve:'Duyệt',cancel:'Hủy',hand:'Đã giao',return:'Đã nhận lại'})[action]+'</button>').join('')
     +'</div></div></article>').join('');
-  const adminForms=staff?'<section class="panel equipment-card equipment-admin"><div class="equipment-card-heading"><span class="equipment-step">03</span><div><h2>Quản lý dụng cụ</h2><p>Thêm tài sản và theo dõi từng món.</p></div></div>'
-    +'<div class="equipment-admin-grid"><form id="equipment-category" class="equipment-form"><h3>Loại dụng cụ</h3><label>Tên loại mới<input name="name" required></label><button class="button secondary">Thêm loại</button></form>'
-    +'<form id="equipment-item" class="equipment-form"><h3>Thêm tài sản</h3><div class="equipment-fields"><label>Mã tài sản<input name="id" required></label><label>Loại<select name="type_id">'
-    +data.types.map(type=>'<option value="'+type.id+'">'+esc(type.name)+'</option>').join('')+'</select></label></div>'
-    +'<div class="equipment-fields"><label>Nơi nhận trả<input name="location" required></label><label>Ghi chú<input name="note"></label></div>'
-    +'<button class="button secondary">Thêm dụng cụ</button></form></div>'
+  const activeLoans=renderLoans(data.loans.filter(loan=>!['returned','cancelled'].includes(loan.state)));
+  const pastLoans=renderLoans(data.loans.filter(loan=>['returned','cancelled'].includes(loan.state)));
+  const adminForms=staff?'<section class="panel equipment-card equipment-admin"><div class="equipment-card-heading"><span class="equipment-step">03</span><div><h2>Quản lý dụng cụ</h2><p>Nhập tên và số lượng cần bổ sung. Hệ thống tự quản lý từng món ở bên trong.</p></div></div>'
+    +'<div class="equipment-admin-grid"><form id="equipment-item" class="equipment-form"><h3>Thêm dụng cụ</h3><label>Tên dụng cụ<input name="name" list="equipment-names" maxlength="80" required></label>'
+    +'<datalist id="equipment-names">'+data.types.map(type=>'<option value="'+esc(type.name)+'">').join('')+'</datalist>'
+    +'<label>Số lượng thêm<input name="quantity" type="number" min="1" max="100" value="1" required></label>'
+    +'<button class="button secondary">Thêm vào kho</button></form></div>'
     +(viewer.role==='admin'?'<form id="equipment-settings" class="equipment-settings"><label><input type="checkbox" name="allow_standalone"'
-    +(data.settings.allow_standalone?' checked':'')+'> Cho mượn riêng không kèm lượt đặt ghế</label><button class="button secondary">Lưu quy định</button></form>':'')
-    +'<div class="equipment-items equipment-inventory">'+(itemCards||'<p class="equipment-empty">Chưa có món nào.</p>')+'</div></section>':'';
+    +(data.settings.allow_standalone?' checked':'')+'> Cho mượn riêng không kèm lượt đặt ghế</label><button class="button secondary">Lưu quy định</button></form>':'')+'</section>':'';
   container.innerHTML='<div class="equipment-page"><div class="page-heading equipment-heading"><div><span class="equipment-kicker">PHÒNG KỸ THUẬT</span><h1>Mượn dụng cụ</h1><p>Chọn dụng cụ, gửi yêu cầu và nhận tại Phòng kỹ thuật.</p></div></div>'
     +'<section class="panel equipment-card equipment-catalog"><div class="equipment-card-heading"><span class="equipment-step">01</span><div><h2>Dụng cụ hiện có</h2><p>Số lượng có thể mượn ngay / tổng số đang phục vụ.</p></div></div>'
     +'<div class="equipment-items">'+(typeCards||'<p class="equipment-empty">Chưa có dụng cụ.</p>')+'</div></section>'
     +(viewer.role==='staff'?'':'<section class="panel equipment-card equipment-history"><div class="equipment-card-heading"><span class="equipment-step">02</span><div><h2>'+(staff?'Yêu cầu cần xử lý':'Lượt mượn của tôi')+'</h2><p>'+(staff?'Duyệt, giao và nhận lại tại Phòng kỹ thuật.':'Theo dõi yêu cầu và thời gian trả dự kiến.')+'</p></div></div>'
-    +'<div class="equipment-loans">'+(loanCards||'<p class="equipment-empty">Chưa có lượt mượn.</p>')+'</div></section>')+adminForms+'</div>';
+    +'<div class="equipment-loans">'+(activeLoans||'<p class="equipment-empty">Chưa có lượt cần xử lý.</p>')+'</div></section>')+(staff?'<section class="panel equipment-card equipment-history"><div class="equipment-card-heading"><div><h2>Lịch sử mượn của sinh viên</h2><p>Các lượt đã trả hoặc đã hủy.</p></div></div><div class="equipment-loans">'+(pastLoans||'<p class="equipment-empty">Chưa có lượt đã kết thúc.</p>')+'</div></section>':'<section class="panel equipment-card equipment-history"><h2>Lịch sử mượn của tôi</h2><div class="equipment-loans">'+(pastLoans||'<p class="equipment-empty">Chưa có lượt đã kết thúc.</p>')+'</div></section>')+adminForms+'</div>';
   container.onclick=async event=>{
     const button=event.target.closest('[data-loan],[data-state],[data-request]');
     if (!button) return;
@@ -74,15 +63,6 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
       await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
     } catch(error) {toast(error.message,true);} finally {button.disabled=false;}
   };
-  container.onchange=async event=>{
-    const input=event.target.closest('[data-photo]');
-    if (!input?.files[0]) return;
-    try {
-      await api('/api/equipment-photo/'+encodeURIComponent(input.dataset.photo),'PUT',input.files[0]);
-      toast('Đã thay ảnh dụng cụ.');
-      await showEquipment(container,{api,esc,toast,viewer,time,dateLabel,confirmRequest});
-    } catch(error) {toast(error.message,true);}
-  };
   container.onsubmit=async event=>{
     const form=event.target;
     if (!form.id.startsWith('equipment-')) return;
@@ -101,7 +81,7 @@ export async function showEquipment(container,{api,esc,toast,viewer,time,dateLab
         await api('/api/equipment/request','POST',body);
       } else {
         const body=form.id==='equipment-category'?{type:'category',name:values.name}
-          :form.id==='equipment-item'?{type:'item',...values,type_id:Number(values.type_id)}
+          :form.id==='equipment-item'?{type:'stock',name:values.name,quantity:Number(values.quantity)}
           :{type:'settings',allow_standalone:Number(form.elements.allow_standalone.checked)};
         await api('/api/equipment/configure','POST',body);
       }

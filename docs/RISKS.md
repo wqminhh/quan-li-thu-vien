@@ -1,23 +1,31 @@
 # Rủi ro, chất lượng và cấu hình
 
-**Cập nhật 04/12/2026.** Xác suất và tác động là đánh giá định tính cho bản thử.
+**Cập nhật 11/12/2026.** Mức xác suất/tác động là đánh giá dự án, chưa dựa trên dữ liệu vận hành tại trường.
 
-| ID | Rủi ro / dấu hiệu | Xác suất / tác động | Ứng phó và bằng chứng |
+| ID | Rủi ro và dấu hiệu | Mức | Kiểm soát, kết quả và phần cần làm |
 | --- | --- | --- | --- |
-| R01 | Hai yêu cầu nhìn cùng ghế còn trống | Cao / Cao | Trigger SQLite kiểm tra khi ghi; thử hai sinh viên, sinh viên với thủ thư và kết nối SQLite độc lập |
-| R02 | Mất SSE hoặc proxy giữ luồng cập nhật | Trung bình / Cao | EventSource tự nối lại và tải lại; kiểm tra API SSE, thử cục bộ hai phiên; tắt buffering khi triển khai thật |
-| R03 | Máy chủ dừng, quá hạn chưa cập nhật ngay | Trung bình / Cao | Quá hạn theo đồng hồ máy chủ và quét nền sau khi tiến trình chạy lại; dùng ổ dữ liệu bền vững |
-| R04 | Nhầm múi giờ, ngày nghỉ hoặc giới hạn | Trung bình / Cao | UTC tính mốc, hiển thị Asia/Ho_Chi_Minh, ca biên kiểm giờ đóng và chuỗi khoảng liền nhau |
-| R05 | Lộ danh tính, QR bị chụp hoặc tài khoản thử dùng nhầm | Trung bình / Cao | Quyền tại API, QR kiểm tài khoản/ghế/giờ, không đưa dữ liệu thật vào demo. QR in tĩnh cần kiểm soát ảnh chia sẻ |
-| R06 | Ảnh minh họa bị hiểu là ảnh thật | Trung bình / Trung bình | Gắn nhãn trong giao diện. Khi triển khai thật, tải và đối chiếu ảnh với mã ghế trước khi mở |
-| R07 | Cấu hình giờ và chỗ thay đổi làm lệch thống kê lịch sử | Trung bình / Trung bình | Ghi rõ mẫu số dùng cấu hình hiện tại; triển khai thật cần lịch sử cấu hình nếu so sánh các giai đoạn |
-| R08 | Yêu cầu lịch sử 4 tuần và quyền chấm chưa đủ | Cao / Cao | Giữ ngày mốc thật, hồ sơ truy vết và tag cục bộ. Chủ kho xác nhận quyền người chấm và bổ sung log thật còn thiếu |
-| R09 | Giao diện và API chạy cục bộ, tải trường chưa đo | Trung bình / Cao | Đo ở hạ tầng trường trước mở rộng. Theo dõi lỗi HTTP 409 và thời gian giữ kết nối, tránh suy diễn từ 2 phiên thử |
-| R10 | Tích hợp SSO/email sai quyền hoặc liên kết QR sai host | Trung bình / Cao | Chỉ bật khi có cấu hình môi trường được xác nhận. Kiểm tra HTTPS và `PUBLIC_ORIGIN` trước in; thử bên nhận email |
+| R01 | Hai người cùng thấy một ghế trống | Cao/Cao | Trigger SQLite kiểm tại ghi, HTTP 409; ca tự động hai sinh viên và online với thủ thư đạt |
+| R02 | SSE mất kết nối hoặc proxy giữ luồng | Trung/Cao | Client tải lại sau kết nối; Chrome hai phiên đạt cục bộ; proxy trường chưa kiểm |
+| R03 | Máy chủ dừng đúng hạn check-in | Trung/Cao | Quét nền xử lý ngay khi khởi động lại; ca tự động đạt; cần giám sát dịch vụ thật |
+| R04 | Sai múi giờ, ngày nghỉ, hạn check-in | Trung/Cao | Asia/Ho_Chi_Minh, hạn lưu trên từng lượt, ca biên; cần xác nhận lịch mở cửa thật |
+| R05 | Lộ lịch cá nhân hoặc cấp quyền sửa ghế cho Phòng kỹ thuật | Trung/Cao | Kiểm quyền ở API và ca 401/403; cần cấu hình HTTPS, sao lưu bảo vệ dữ liệu |
+| R06 | Tài khoản thử bị dùng cho vận hành | Cao/Cao | Mặc định `DEMO_MODE=0`; máy chủ từ chối DB có `@thu-vien.example`; mật khẩu diễn tập tạo riêng mỗi lần chạy và dữ liệu được tách khỏi vận hành |
+| R07 | Mã nội bộ không khớp món vật lý | Trung/Cao | Đã có số lượng 20/10/10/20 do chủ dự án xác nhận; cần dán/đối chiếu từng mã trước bàn giao |
+| R08 | Lịch sử 4 tuần chưa đủ | Cao/Cao | Giữ mốc thật, nêu rõ snapshot và ngày có commit; không tạo lịch sử giả |
+| R09 | Tải nhiều người, sao lưu, điện thoại thật chưa thử | Trung/Cao | Kiểm ở hạ tầng trường và diễn tập khôi phục trước dùng thực; hiện chỉ có Chrome localhost |
+| R10 | Đăng ký qua email hoặc SSO không hoạt động khi chưa có cấu hình | Trung/Trung | Chỉ bật tự đăng ký sau khi cấu hình cổng email; quản trị cấp tài khoản nếu chưa có; SSO chưa tích hợp |
 
-## Theo dõi và kiểm soát
+## Cổng chất lượng trước bản nộp
 
-- Nghiệm thu P0 bằng truy vết [yêu cầu → ca thử → kết quả](TEST-REPORT.md). Mỗi lỗi mới ghi bước tái hiện, kết quả mong đợi, kết quả thật và commit sửa nếu có.
-- Thay đổi quy tắc lịch cần kiểm tra API, SQLite và phiên trình duyệt mở sẵn. Thay đổi thời gian cần thử ranh giới đóng cửa, mốc bắt đầu và hết hạn.
-- Tệp mẫu môi trường, schema, lockfile, test và phiên bản bàn giao nằm trong Git. Tệp SQLite và thông tin xác thực triển khai nằm ngoài Git.
-- Kế hoạch sao lưu dùng cơ chế backup SQLite hoặc dừng dịch vụ rồi sao chép dữ liệu theo README. Việc khôi phục trong hạ tầng trường còn cần chạy thử.
+1. Bộ API/SQLite phải đạt; thử ít nhất đặt trùng, quyền và migration.
+2. Chrome hai phiên ở 390/1440 px phải đạt; log và ảnh giữ trong `docs/evidence`.
+3. Báo cáo, slide, README và tag cùng mô tả một phiên bản.
+4. Không có thông tin xác thực thật, SQLite chứa dữ liệu cá nhân hoặc ảnh thật chưa được phép trong Git.
+
+Đầu ra ở [TEST-REPORT](TEST-REPORT.md) và [RELEASE](RELEASE.md). Khả năng vận hành thực còn phụ thuộc các mục chưa xác minh trong bảng trên.
+
+## Rủi ro mới theo bản 11/12
+
+- R06: Trang lịch chỉ đọc của kỹ thuật lộ dữ liệu nếu phiên thu hồi. Ứng phó: API 401/403, xóa giao diện riêng khi mất phiên, ca Chrome và API; cần thử lại trên hạ tầng thật.
+- R07: Nhập số lượng kho nhầm làm tổng tăng sai. Ứng phó: giới hạn 1–100 mỗi lần, xác nhận số lượng trong UI, đối chiếu tồn kho trước vận hành; chưa có quy trình kiểm kê thực địa.
+- R08: Repo nộp chưa cập nhật do bộ duyệt tự động từ chối push commit có mật khẩu demo. Ứng phó: xử lý thông tin đăng nhập trước khi phát hành; chưa coi GitHub là bản nộp.

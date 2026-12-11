@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomInt } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { openLibrary } from '../library.mjs';
 import { makeServer } from '../server.mjs';
@@ -11,8 +12,9 @@ const fixed = Date.parse('2026-12-07T08:59:00+07:00');
 let now = fixed;
 const evidence = process.env.EVIDENCE_DIR || 'shots';
 await mkdir(evidence, { recursive: true });
-const library = openLibrary(':memory:', { demo: true, clock: () => now });
-const staffFixture = library.viewer(library.login('thuthu@thu-vien.example', 'ThuVien123!'));
+const demoPassword = Array.from({ length: 12 }, () => randomInt(10)).join('');
+const library = openLibrary(':memory:', { demo: true, demoPassword, clock: () => now });
+const staffFixture = library.viewer(library.login('thuthu@thu-vien.example', demoPassword));
 library.booking(staffFixture, { kind: 'block', seat_id: 'T1-A03',
   starts: Date.parse('2026-12-07T10:00:00+07:00'), ends: Date.parse('2026-12-07T11:00:00+07:00') });
 const server = makeServer(library);
@@ -84,6 +86,8 @@ try {
     await page.click('#account');
     await page.click('.auth-demo summary');
     await page.click('[data-demo="' + key + '"]');
+    await page.evaluate('document.querySelector("#auth-password").value = ' + JSON.stringify(demoPassword));
+    await page.evaluate('document.querySelector(".auth-form").requestSubmit()');
     await page.until('!document.querySelector("dialog").open && !document.querySelector("#account").textContent.includes("Đăng nhập")', 'đăng nhập');
   }
   const mobile = await tab(390, 844, true);
@@ -125,12 +129,12 @@ try {
   await mobile.evaluate(`(() => {
     const form = document.querySelector('.auth-form');
     form.elements.email.value = 'ban_doc@st.vju.ac.vn';
-    form.elements.password.value = '0123456789';
+    form.elements.password.value = '9081726354';
     form.elements.confirmPassword.value = '01234568';
     form.elements.confirmPassword.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   assert.equal(await mobile.evaluate('document.querySelector("[name=confirmPassword]").validity.customError'), true);
-  await mobile.evaluate('document.querySelector("[name=confirmPassword]").value = "0123456789"');
+  await mobile.evaluate('document.querySelector("[name=confirmPassword]").value = "9081726354"');
   await mobile.evaluate('document.querySelector("[name=confirmPassword]").dispatchEvent(new Event("input", { bubbles: true }))');
   await mobile.click('#show-password');
   assert.equal(await mobile.evaluate('document.querySelector("#auth-password").type'), 'text');
@@ -146,8 +150,8 @@ try {
   await mobile.click('#edit-password');
   await mobile.evaluate(`(() => {
     const form = document.querySelector('.auth-form');
-    form.elements.currentPassword.value = '0123456789';
-    form.elements.newPassword.value = form.elements.confirmPassword.value = '01234567890';
+    form.elements.currentPassword.value = '9081726354';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '90817263540';
   })()`);
   await mobile.click('.auth-form [type=submit]');
   await mobile.until('!!document.querySelector("#logout")', 'đổi mật khẩu');
@@ -155,7 +159,7 @@ try {
   await mobile.until('!document.querySelector("#register").hidden', 'đăng xuất');
   await mobile.click('#account');
   await mobile.evaluate('document.querySelector("[name=email]").value = "ban_doc@st.vju.ac.vn"');
-  await mobile.evaluate('document.querySelector("#auth-password").value = "01234567890"');
+  await mobile.evaluate('document.querySelector("#auth-password").value = "90817263540"');
   await mobile.click('.auth-form [type=submit]');
   await mobile.until('!document.querySelector("dialog").open && document.querySelector("#account").textContent.includes("Hà An")', 'đăng nhập lại');
   await mobile.click('[data-seat="T1-A03"]');
@@ -240,7 +244,7 @@ try {
   await staff.click('nav [data-page="quan-tri"]');
   await staff.until('!!document.querySelector("[data-card=seat] .editor")', 'trang quản trị chỗ');
   assert.equal(await staff.evaluate('!!document.querySelector("[data-card=account]")'), false);
-  const studentFixture = library.viewer(library.login('sinhvien2@thu-vien.example', 'ThuVien123!'));
+  const studentFixture = library.viewer(library.login('sinhvien2@thu-vien.example', demoPassword));
   const late = library.booking(studentFixture, { seat_id: 'T1-A02',
     starts: Date.parse('2026-12-07T09:00:00+07:00'), ends: Date.parse('2026-12-07T10:00:00+07:00') });
   const next = library.booking(studentFixture, { seat_id: 'T1-A02',
@@ -296,7 +300,7 @@ try {
       'đăng nhập sinh viên');
   }
   const secondSession = await tab(1024, 850, false);
-  await loginReader(secondSession, '01234567890');
+  await loginReader(secondSession, '90817263540');
   await mobile.click('nav [data-page="cho-cua-toi"]');
   const visibleBooking = 'document.querySelector("#records")?.textContent.includes("T1-A03")';
   await mobile.until(visibleBooking, 'lịch cá nhân trước khi mất phiên');
@@ -322,8 +326,8 @@ try {
   await secondSession.click('#edit-password');
   await secondSession.evaluate(`(() => {
     const form = document.querySelector('.auth-form');
-    form.elements.currentPassword.value = '01234567890';
-    form.elements.newPassword.value = form.elements.confirmPassword.value = '11234567890';
+    form.elements.currentPassword.value = '90817263540';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '91817263540';
     form.requestSubmit();
   })()`);
   await secondSession.until('!!document.querySelector("#logout")', 'đổi mật khẩu ở phiên B');
@@ -331,7 +335,7 @@ try {
   await mobile.evaluate('window.releaseBookingResponse()');
   await wait(150);
   assert.equal(await mobile.evaluate('document.querySelector("#records") === null && document.querySelector("#dialog-content").textContent === ""'), true);
-  await loginReader(mobile, '11234567890');
+  await loginReader(mobile, '91817263540');
   await mobile.until(visibleBooking, 'đăng nhập lại tải đúng lịch');
 
   await mobile.evaluate(`(() => {
@@ -347,8 +351,8 @@ try {
   await secondSession.click('#edit-password');
   await secondSession.evaluate(`(() => {
     const form = document.querySelector('.auth-form');
-    form.elements.currentPassword.value = '11234567890';
-    form.elements.newPassword.value = form.elements.confirmPassword.value = '21234567890';
+    form.elements.currentPassword.value = '91817263540';
+    form.elements.newPassword.value = form.elements.confirmPassword.value = '92817263540';
     form.requestSubmit();
   })()`);
   await secondSession.until('!!document.querySelector("#logout")', 'thu hồi phiên để thử phản hồi 401 trực tiếp');
@@ -479,7 +483,14 @@ try {
   await technical.until(`document.querySelector('[data-page="dat-cho"]').hidden`, 'ẩn menu chỗ ngồi cho phòng kỹ thuật');
   await technical.click('nav [data-page="dung-cu"]');
   await technical.until(`document.querySelector('[data-action="approve"]') !== null`, 'phòng kỹ thuật nhận yêu cầu');
+  assert.equal(await technical.evaluate('document.querySelectorAll(".equipment-type").length'), 4);
+  assert.equal(await technical.evaluate('document.querySelectorAll(".equipment-inventory .equipment-item").length'), 0);
+  assert.equal(await technical.evaluate('Boolean(document.querySelector("#equipment-item [name=quantity]"))'), true);
   await technical.screenshot('equipment-technical.png');
+  await technical.click('nav [data-page="lich-su"]');
+  await technical.until('document.querySelector("#technical-history .record") !== null', 'phòng kỹ thuật xem lịch chỉ đọc');
+  assert.equal(await technical.evaluate('document.querySelectorAll("#technical-history [data-action]").length'), 0);
+  await technical.click('nav [data-page="dung-cu"]');
   await admin.click('nav [data-page="dung-cu"]');
   await admin.until('document.querySelector("#equipment-item")?.textContent.includes("Thêm dụng cụ")', 'quản trị dụng cụ');
   await admin.screenshot('equipment-admin.png');
@@ -487,7 +498,7 @@ try {
   await mobile.evaluate("document.querySelector('#space').value='512'; document.querySelector('#space').dispatchEvent(new Event('change'))");
   await mobile.until('document.querySelectorAll(".canteen-plan [data-seat]").length === 35', 'sơ đồ Phòng 512 trên điện thoại');
   await mobile.screenshot('canteen-512-mobile.png');
-  await loginReader(mobile, '21234567890');
+  await loginReader(mobile, '92817263540');
   await mobile.click('nav [data-page="dung-cu"]');
   await mobile.until('document.querySelectorAll("[data-request]").length === 4', 'mượn dụng cụ trên điện thoại');
   await mobile.screenshot('equipment-student-mobile.png');

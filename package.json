@@ -1,6 +1,6 @@
 {
   "name": "quan-li-thu-vien",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "dev": "node --env-file-if-exists=.env --watch server.mjs",
+    "dev:demo": "node --env-file-if-exists=.env scripts/run-demo.mjs",
     "test": "node --test"
   },
   "dependencies": {

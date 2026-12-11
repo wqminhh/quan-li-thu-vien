@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { openLibrary } from '../library.mjs';
 import { makeServer } from '../server.mjs';
@@ -11,8 +12,42 @@ import { makeServer } from '../server.mjs';
 const time = hhmm => Date.parse('2026-12-07T' + hhmm + ':00+07:00');
 const start = time('09:00');
 const end = time('10:00');
-const seed = 'ThuVien123!';
+const seed = Array.from({ length: 12 }, () => randomInt(10)).join('');
 const defaults = { starts: start, ends: end, seat_id: 'T1-A01' };
+
+test('mật khẩu tài khoản thử được cấu hình riêng; đổi mật khẩu demo thu hồi phiên cũ', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'library-demo-password-'));
+  const path = join(directory, 'test.sqlite');
+  try {
+    const previousPassword = Array.from({ length: 12 }, () => randomInt(10)).join('');
+    const first = openLibrary(path, { demo: true, demoPassword: previousPassword, clock: () => start });
+    const oldSession = first.login('thuthu@thu-vien.example', previousPassword);
+    first.db.close();
+    const reopened = openLibrary(path, { demo: true, demoPassword: seed, clock: () => start });
+    assert.equal(reopened.viewer(oldSession), null);
+    for (const email of ['sinhvien', 'sinhvien2', 'thuthu', 'admin', 'kythuat'])
+      assert.ok(reopened.login(email + '@thu-vien.example', seed));
+    assert.throws(() => reopened.login('thuthu@thu-vien.example', previousPassword));
+    reopened.db.close();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('dữ liệu vận hành có đúng 35 ghế Phòng 512 và số lượng dụng cụ đã xác nhận', () => {
+  const library = openLibrary(':memory:', { demo: false, adminEmail: 'quantri@vju.ac.vn',
+    adminPassword: 'MatKhauQuanTriAnToan!', clock: () => start });
+  try {
+    assert.equal(library.db.prepare("SELECT COUNT(*) n FROM seats s JOIN space_zones z ON z.zone_id=s.zone_id WHERE z.space_id=512").get().n, 35);
+    assert.equal(library.db.prepare('SELECT enabled FROM study_spaces WHERE id=512').get().enabled, 1);
+    const inventory = library.db.prepare('SELECT t.name,COUNT(i.id) n FROM equipment_types t JOIN equipment_items i ON i.type_id=t.id GROUP BY t.name ORDER BY t.name').all();
+    assert.deepEqual(Object.fromEntries(inventory.map(row => [row.name, row.n])),
+      { 'Bút bảng': 20, 'Dây HDMI': 10, 'Mic': 10, 'Ổ sạc': 20 });
+    assert.equal(library.db.prepare("SELECT COUNT(*) n FROM users WHERE email LIKE '%@thu-vien.example'").get().n, 0);
+  } finally {
+    library.db.close();
+  }
+});
 
 async function fixture(t, { disk = false, legacy = false, demo = true, serverOptions = {} } = {}) {
   const directory = disk ? mkdtempSync(join(tmpdir(), 'library-test-')) : null;
@@ -34,7 +69,7 @@ async function fixture(t, { disk = false, legacy = false, demo = true, serverOpt
     }
   }
   let now = start - 60_000;
-  const library = openLibrary(path, { demo, clock: () => now });
+  const library = openLibrary(path, { demo, demoPassword: demo ? seed : undefined, clock: () => now });
   const server = makeServer(library, { sweepMs: 25, ...serverOptions });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
@@ -66,7 +101,7 @@ test('đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăn
   const app = await fixture(t);
   const body = { email: '  SINHVIEN3@ST.VJU.AC.VN ', password: '01234567', confirmPassword: '01234567', role: 'admin', student_code: 'SV001' };
   const submit = data => app.api('/register', { method: 'POST', body: data });
-  for (const password of ['1234567', '1'.repeat(257), '1234567a', '12345678 ', 12345678]) {
+  for (const password of ['1234567', '1'.repeat(257), '1234567a', '90817263 ', 90817263]) {
     assert.equal((await submit({ ...body, password, confirmPassword: password })).status, 400);
   }
   for (const email of ['ban@vju.ac.vn', 'ban@st.vju.ac.vn.example', 'ban@sub.st.vju.ac.vn']) {
@@ -99,7 +134,7 @@ test('cả ba vai trò sửa tên và mật khẩu của chính mình', async t 
     assert.equal((await rename(cookie, { name: ' ', role: 'admin' })).status, 400);
     const name = 'Tên mới ' + key;
     assert.deepEqual((await rename(cookie, { name })).body, { ...viewer, name });
-    const newPassword = key === 'sinhvien' ? '012345678' : 'MatKhauNhanVien!';
+    const newPassword = key === 'sinhvien' ? '908172635' : 'MatKhauNhanVien!';
     const update = currentPassword => app.api('/profile/password', { method: 'POST', cookie,
       body: { currentPassword, newPassword, confirmPassword: newPassword } });
     assert.equal((await update('sai')).status, 403);
@@ -236,8 +271,8 @@ test('giờ mở cửa, ngày nghỉ, tạm ngưng, ảnh và quyền quản tr�
   assert.equal((await app.edit(staff, block.body.id, { action: 'cancel' })).status, 200);
   const seat = { id: 'T1-A15', zone_id: 1, x: 10, y: 8, published: 1 };
   assert.equal((await app.admin(student, 'seat', seat)).status, 403);
-  assert.equal((await app.admin(admin, 'seat', seat)).status, 400);
-  assert.equal((await app.admin(admin, 'seat', { ...seat, published: 0 })).status, 200);
+  assert.equal((await app.admin(admin, 'seat', seat)).status, 200);
+  assert.equal((await app.availability(seat.id)).photo, null);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jYVsAAAAASUVORK5CYII=', 'base64');
   const upload = await app.api('/upload/seat/T1-A15', { method: 'PUT', cookie: staff, bytes: png, type: 'image/png' });
   assert.equal(upload.status, 201);
@@ -854,4 +889,59 @@ test('dữ liệu mới chỉ có một tầng và dữ liệu cũ giữ lịch 
   assert.ok(staffSchedule.body.some(booking => booking.seat_id === 'T2-A01' && booking.status === 'completed'));
   assert.equal((await old.book(student)).status, 201);
   assert.deepEqual(old.library.db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('khôi phục mật khẩu bằng mã email thu hồi phiên cũ và không lộ email chưa đăng ký', async t => {
+  let delivered = [];
+  const mail = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    delivered.push(JSON.parse(body));
+    response.writeHead(200).end();
+  });
+  await new Promise(resolve => mail.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => mail.close(resolve)));
+  const app = await fixture(t, { serverOptions: { mailGateway: 'http://127.0.0.1:' + mail.address().port,
+    mailKey: 'test-key' } });
+  const old = await app.login('sinhvien');
+  const email = 'sinhvien@thu-vien.example';
+  assert.equal((await app.api('/password-reset/request', { method: 'POST', body: { email: 'absent@st.vju.ac.vn' } })).status, 200);
+  assert.equal(delivered.length, 0);
+  assert.equal((await app.api('/password-reset/request', { method: 'POST', body: { email } })).status, 200);
+  const code = /([0-9]{6})/.exec(delivered[0].text)[1];
+  assert.equal((await app.api('/password-reset/confirm', { method: 'POST', body: {
+    email, code: '000000', password: '87654321', confirmPassword: '87654321' } })).status, 400);
+  assert.equal((await app.api('/password-reset/confirm', { method: 'POST', body: {
+    email, code, password: '87654321', confirmPassword: '87654321' } })).status, 200);
+  assert.equal((await app.api('/catalog', { cookie: old })).body.viewer, null);
+  assert.equal((await app.api('/password-reset/confirm', { method: 'POST', body: {
+    email, code, password: '11111111', confirmPassword: '11111111' } })).status, 400);
+  assert.equal((await app.api('/login', { method: 'POST', body: { email, password: '87654321' } })).status, 200);
+});
+
+
+test('phòng kỹ thuật thêm số lượng theo loại và xem lịch chỗ ngồi chỉ đọc', async t => {
+  const app = await fixture(t);
+  const [student, librarian, technical] = await Promise.all(['sinhvien','thuthu','kythuat'].map(app.login));
+  const before = (await app.api('/equipment', { cookie: technical })).body;
+  const mic = before.types.find(type => type.name === 'Mic');
+  assert.equal((await app.api('/equipment/configure', { method:'POST', cookie: student,
+    body:{ type:'stock', name:'Mic', quantity:3 } })).status, 403);
+  assert.equal((await app.api('/equipment/configure', { method:'POST', cookie: technical,
+    body:{ type:'stock', name:'Mic', quantity:3 } })).status, 200);
+  assert.equal((await app.api('/equipment', { cookie: technical })).body.types.find(type => type.id === mic.id).total, mic.total + 3);
+  assert.equal((await app.api('/equipment/configure', { method:'POST', cookie: technical,
+    body:{ type:'stock', name:'Bảng vẽ', quantity:2 } })).status, 200);
+  assert.equal((await app.api('/equipment', { cookie: technical })).body.types.find(type => type.name === 'Bảng vẽ').total, 2);
+  assert.equal((await app.api('/equipment/configure', { method:'POST', cookie: technical,
+    body:{ type:'stock', name:'Mic', quantity:101 } })).status, 400);
+  assert.equal((await app.book(student)).status, 201);
+  const query='/bookings?date=2026-12-07';
+  const librarianHistory=await app.api(query,{cookie:librarian});
+  const technicalHistory=await app.api(query,{cookie:technical});
+  assert.equal(technicalHistory.status,200);
+  assert.equal(technicalHistory.body[0].id,librarianHistory.body[0].id);
+  assert.equal(technicalHistory.body[0].student_code,'SV001');
+  assert.equal((await app.edit(technical,technicalHistory.body[0].id,{action:'cancel'})).status,404);
+  assert.equal((await app.api('/dispatch-queue',{cookie:technical})).status,403);
 });

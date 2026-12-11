@@ -279,7 +279,7 @@ th,td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .equipment-loan{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:13px 15px;border:1px solid var(--line);border-radius:10px}
 .equipment-loan-side{display:flex;align-items:end;flex-direction:column;gap:8px}
 .equipment-overdue{color:var(--vermilion);font-size:11px;font-weight:750}
-.equipment-admin-grid{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr);gap:17px}
+.equipment-admin-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:17px}
 .equipment-admin-grid form{padding:16px;border:1px solid var(--line);border-radius:10px}
 .equipment-admin-grid h3{font-size:15px}
 .equipment-settings{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:17px;padding-top:17px;border-top:1px solid var(--line)}

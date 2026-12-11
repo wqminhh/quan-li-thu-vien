@@ -53,7 +53,9 @@ export function validateStudentPassword(password, confirmation) {
 }
 const staff = user => user && ['staff','admin'].includes(user.role);
 
-export function openLibrary(path, { demo = false, adminEmail, adminPassword, clock = Date.now } = {}) {
+export function openLibrary(path, { demo = false, demoPassword, adminEmail, adminPassword, clock = Date.now } = {}) {
+  if (demo) requireValue(typeof demoPassword === 'string' && /^[0-9]{8,256}$/.test(demoPassword),
+    'Chế độ demo cần mật khẩu riêng gồm ít nhất 8 chữ số.');
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -262,15 +264,23 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       run('DELETE FROM visits WHERE booking_id=?', id);
       run("UPDATE bookings SET status='reserved' WHERE id=?", id);
     }
-    if (demo && !get('SELECT id FROM users LIMIT 1')) {
-      saveUser('sinhvien@thu-vien.example', 'Nguyễn Minh Anh', 'SV001', 'student', 'ThuVien123!');
-      saveUser('sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student', 'ThuVien123!');
-      saveUser('thuthu@thu-vien.example', 'Lê Thu Hà', null, 'staff', 'ThuVien123!');
-      saveUser('admin@thu-vien.example', 'Quản trị thư viện', null, 'admin', 'ThuVien123!');
-      saveUser('kythuat@thu-vien.example', 'Nhân viên phòng kỹ thuật', null, 'technical', 'ThuVien123!');
+    if (demo) {
+      const accounts = [
+        ['sinhvien@thu-vien.example', 'Nguyễn Minh Anh', 'SV001', 'student'],
+        ['sinhvien2@thu-vien.example', 'Trần Gia Huy', 'SV002', 'student'],
+        ['thuthu@thu-vien.example', 'Lê Thu Hà', null, 'staff'],
+        ['admin@thu-vien.example', 'Quản trị thư viện', null, 'admin'],
+        ['kythuat@thu-vien.example', 'Nhân viên phòng kỹ thuật', null, 'technical']
+      ];
+      for (const [email, name, code, role] of accounts) {
+        const existing = get('SELECT id,password FROM users WHERE email=?', email);
+        if (!existing) insertUser(email, name, code, role, demoPassword);
+        else if (!matchesPassword(demoPassword, existing.password)) {
+          run('UPDATE users SET password=? WHERE id=?', hashPassword(demoPassword), existing.id);
+          run('DELETE FROM sessions WHERE user_id=?', existing.id);
+        }
+      }
     }
-    if (demo && !get("SELECT id FROM users WHERE email='kythuat@thu-vien.example'"))
-      saveUser('kythuat@thu-vien.example', 'Nhân viên phòng kỹ thuật', null, 'technical', 'ThuVien123!');
     if (!demo && adminEmail && !get('SELECT id FROM users WHERE role=?', 'admin')) {
       saveUser(adminEmail.toLowerCase().trim(), 'Quản trị thư viện', null, 'admin', adminPassword || '');
     }
@@ -336,6 +346,27 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
       change();
       return { ok: true };
     });
+  }
+
+  function resetPassword(email, password, confirmation) {
+    return transaction(() => {
+      const user = get('SELECT id,role FROM users WHERE email=? AND enabled=1', clean(email, 160).toLowerCase());
+      requireValue(user, 'Yêu cầu không hợp lệ.', 400);
+      if (user.role === 'student') validateStudentPassword(password, confirmation);
+      else {
+        requireValue(typeof password === 'string' && password.length >= 10 && password.length <= 256,
+          'Mật khẩu mới phải có từ 10 đến 256 ký tự.');
+        requireValue(password === confirmation, 'Mật khẩu nhập lại chưa khớp.');
+      }
+      run('UPDATE users SET password=? WHERE id=?', hashPassword(password), user.id);
+      run('DELETE FROM sessions WHERE user_id=?', user.id);
+      change();
+      return { ok: true };
+    });
+  }
+
+  function resetAccount(email) {
+    return get('SELECT email,role FROM users WHERE email=? AND enabled=1', clean(email, 160).toLowerCase());
   }
 
   function sweep(now = clock()) {
@@ -744,10 +775,6 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
               WHERE z.id=? AND s.id<>? AND s.published=1 AND s.x=? AND s.y=?`, body.zone_id, code, body.x, body.y),
             'Vị trí trên sơ đồ đã có ghế khác.', 409);
           }
-          if (flag(body.published)) {
-            requireValue(existing?.photo?.startsWith('/media/') || existing?.published,
-              'Tải ảnh thật của chỗ ngồi trước khi đưa vào phục vụ.');
-          }
           if (!flag(body.published) && existing?.published) {
             requireValue(!get(`SELECT id FROM bookings WHERE seat_id=? AND ends>? AND ${busy} LIMIT 1`, code, clock()),
               'Chỗ còn lượt sử dụng hoặc khung tạm ngưng. Xử lý các lượt này trước khi ẩn chỗ.');
@@ -826,7 +853,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
         AND NOT EXISTS(SELECT 1 FROM waitlist WHERE booking_id=b.id AND state IN ('offered','expired','cancelled'))
         ORDER BY starts DESC LIMIT 150`, now, now, actor.id);
     }
-    requireValue(staff(actor), 'Bạn không có quyền xem lịch điều phối.', 403);
+    requireValue(staff(actor) || actor.role === 'technical', 'Bạn không có quyền xem lịch sử dụng.', 403);
     requireValue(validDate(date), 'Ngày xem lịch không hợp lệ.');
     return all(`SELECT b.*,z.floor_id,z.name AS zone_name,sp.name AS space_name,sp.id AS space_id,u.name,u.student_code,u.email,g.members,${decisions},
       EXISTS(SELECT 1 FROM waitlist w WHERE w.booking_id=b.id AND w.state='offered') AS awaiting_claim
@@ -879,7 +906,7 @@ export function openLibrary(path, { demo = false, adminEmail, adminPassword, clo
     });
   }
 
-  return { db, demo, login, register, viewer, updateProfile, changePassword, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
+  return { db, demo, login, register, viewer, updateProfile, changePassword, resetPassword, resetAccount, sweep, available, booking, editBooking, admin, upload, catalog, history, adminData,
     findStudent, seatQR, dispatchQueue, extras, equipment, blockSpace,
     photo: id => get('SELECT mime,content FROM photos WHERE id=?', id),
     logout: token => run('DELETE FROM sessions WHERE token=?', token),

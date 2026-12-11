@@ -1,5 +1,7 @@
 # Biên bản tự nghiệm thu v1.0.1-cse3045
 
+> Hồ sơ lịch sử của tag cũ ngày 04/12/2026. Trạng thái ứng dụng sau mốc này xem [đánh giá hiện trạng](RELEASE.md). Các số liệu dưới đây chỉ đúng cho mốc v1.0.1.
+
 Ngày 04/12/2026. Phạm vi là môi trường demo cục bộ với SQLite, hai tầng, bốn khu, 48 ghế và hai phòng nhóm. Bản cải tiến gắn tag `v1.0.1-cse3045`. Các mốc công việc và hiện vật trong [WORKLOG](WORKLOG.md).
 
 | Tiêu chí bàn giao | Kết quả | Bằng chứng |
