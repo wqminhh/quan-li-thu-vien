@@ -1,0 +1,46 @@
+
+> quan-li-thu-vien@1.0.3 test
+> node --test
+
+✔ mật khẩu tài khoản thử được cấu hình riêng; đổi mật khẩu demo thu hồi phiên cũ (826.8237ms)
+✔ dữ liệu vận hành có đúng 35 ghế Phòng 512 và số lượng dụng cụ đã xác nhận (41.3482ms)
+✔ năm tài khoản thử trên dữ liệu vận hành có mật khẩu riêng và quản trị đủ hai nhóm quyền (662.5991ms)
+✔ đăng ký sinh viên trên dữ liệu vận hành chỉ mở khi bật tùy chọn chưa xác minh email (93.6516ms)
+✔ đăng ký tạo duy nhất một tài khoản sinh viên và phiên đăng nhập dùng được ngay (281.4313ms)
+✔ cả ba vai trò sửa tên và mật khẩu của chính mình (979.4168ms)
+✔ tài khoản trường được cấp sau khi xác nhận mã gửi tới đúng miền (64.7842ms)
+✔ hai sinh viên tranh cùng ghế, API giữ danh tính riêng và cho phép lượt liền nhau (274.6397ms)
+✔ lượt trực tiếp cạnh tranh với lượt online và SSE báo thay đổi cho phiên xem sơ đồ (270.1102ms)
+✔ check-in, trả sớm, hủy lượt quá hạn, chặn gia hạn và đổi chỗ nguyên tử (358.3204ms)
+✔ giờ mở cửa, ngày nghỉ, tạm ngưng, ảnh và quyền quản trị (305.5533ms)
+✔ ràng buộc cơ sở dữ liệu chặn chèn và sửa xung đột từ kết nối độc lập (267.4141ms)
+✔ danh sách chờ giữ chỗ theo lượt, thông báo và bảo vệ quyền xác nhận (347.9031ms)
+✔ thủ thư và quản trị viên xem người đặt và duyệt hoặc từ chối tại quầy (440.7327ms)
+✔ migration giữ cảnh báo cũ còn xử lý được và giới hạn hạn của lượt ngắn (312.6911ms)
+✔ hàng đợi tại quầy chuyển nhóm theo đồng hồ và dùng đúng quyền xử lý (338.084ms)
+✔ hai sinh viên đổi ghế đồng thời, giữ lượt khi xung đột và duyệt lại khi đổi giờ (345.2665ms)
+✔ dữ liệu cũ chuyển lượt duyệt quá sớm còn hiệu lực về chờ có mặt (307.1035ms)
+✔ Phòng 512 cho đặt ghế riêng, chống trùng và giữ Phòng 501 (299.839ms)
+✔ tạm ngưng Phòng 512 xử lý lượt ảnh hưởng và giữ lượt Phòng 501 (296.4413ms)
+✔ dụng cụ chống mượn trùng, bàn giao, trả hỏng và kiểm quyền (370.6674ms)
+✔ dụng cụ nhắc trả và báo quá hạn cho phòng kỹ thuật một lần (268.866ms)
+✔ mượn một chạm giữ từng món, đếm số còn và cách ly quyền phòng kỹ thuật (334.3317ms)
+✔ migration vai trò kỹ thuật giữ ID tài khoản và thông báo cũ (126.0042ms)
+✔ ghế cá nhân bỏ hạn mức theo ngày nhưng vẫn kiểm tra thời lượng, ngày và lịch trùng (304.0534ms)
+✔ ghế quá hạn tự giải phóng sau 5 phút và cấp phần giờ còn lại cho danh sách chờ (351.9547ms)
+✔ danh sách chờ ghi lý do một lần khi phần giờ còn lại quá ngắn (267.3955ms)
+✔ khởi động lại xử lý ngay lượt vắng mặt và cấp ghế chờ trước lần quét định kỳ (351.1259ms)
+✔ nâng cấp ẩn phòng nhóm, giữ lịch sử và thông báo lượt bị hủy (330.0875ms)
+✔ ghế cá nhân, QR hướng dẫn nhận chỗ tại quầy, báo sự cố và xuất CSV (320.4352ms)
+✔ giờ bắt đầu được gợi ý theo toàn bộ thời lượng đang chọn (258.4489ms)
+✔ dữ liệu mới chỉ có một tầng và dữ liệu cũ giữ lịch sử khi bỏ ảnh minh họa (579.9358ms)
+✔ khôi phục mật khẩu bằng mã email thu hồi phiên cũ và không lộ email chưa đăng ký (292.7345ms)
+✔ phòng kỹ thuật thêm số lượng theo loại và xem lịch chỗ ngồi chỉ đọc (297.9141ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11698.4907

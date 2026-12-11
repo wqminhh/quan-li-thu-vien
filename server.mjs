@@ -43,10 +43,12 @@ async function readJson(request) {
   }
 }
 
-export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey, publicOrigin } = {}) {
+export function makeServer(library, { secure = false, sweepMs = 1000, mailGateway, mailKey,
+  allowUnverifiedRegistration = false, publicOrigin } = {}) {
   const streams = new Set();
   const loginAttempts = new Map();
-  const registration = studentRegistration(library, { mailGateway, mailKey });
+  const registration = studentRegistration(library, { mailGateway, mailKey,
+    allowUnverified: allowUnverifiedRegistration });
   refreshSchedule();
   let revision = library.revision();
   let lastHeartbeat = Date.now();
@@ -312,7 +314,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
   const server = makeServer(library, { secure: process.env.SECURE_COOKIE === '1',
-    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY, publicOrigin: process.env.PUBLIC_ORIGIN });
+    mailGateway: process.env.MAIL_GATEWAY, mailKey: process.env.MAIL_GATEWAY_KEY,
+    allowUnverifiedRegistration: process.env.ALLOW_UNVERIFIED_REGISTRATION === '1', publicOrigin: process.env.PUBLIC_ORIGIN });
   server.listen(port, host, () => console.log('Thư viện đang chạy tại http://' + host + ':' + port));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
     server.closeStreams();

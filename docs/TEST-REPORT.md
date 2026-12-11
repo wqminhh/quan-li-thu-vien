@@ -1,6 +1,14 @@
 # Kiểm thử, lỗi và truy vết nghiệm thu
 
-**Ngày kiểm 11/12/2026; mã đến commit `3accfe5`.** Chạy `npm test`: **32/32 đạt**. Chạy `node scripts/check-browser.mjs`: **đạt** trên Chrome headless (390 và 1440 px, hai phiên). Log nguyên bản trong [evidence/2026-12-11](evidence/2026-12-11/); test ở `test/library.test.mjs`, `scripts/check-browser.mjs`.
+**Ngày kiểm 12/12/2026; phiên bản 1.0.3.** Chạy `npm test`: **34/34 đạt**. Chạy `node scripts/check-browser.mjs`: **đạt** trên Chrome headless (390 và 1440 px, hai phiên). Log nguyên bản trong [evidence/2026-12-12](evidence/2026-12-12/); test ở `test/library.test.mjs`, `scripts/check-browser.mjs`.
+
+| Bổ sung ở phiên bản 1.0.3 | Ca và quan sát | Kết quả |
+| --- | --- | --- |
+| Đăng ký sinh viên khi chưa có cổng email | Chế độ vận hành mặc định không mở đăng ký; bật `ALLOW_UNVERIFIED_REGISTRATION=1` thì nút hiện trên điện thoại, chỉ chấp nhận `@st.vju.ac.vn`, từ chối email trùng và nhắc đối chiếu thẻ tại quầy | Đạt cục bộ; chưa kiểm trên sv22 |
+| Năm tài khoản thử trên dữ liệu vận hành | Tạo mật khẩu ngẫu nhiên riêng, đăng nhập đủ 2 sinh viên, thủ thư, kỹ thuật, quản trị; cấp lại mật khẩu thu hồi phiên cũ | Đạt fixture; chưa tạo trên sv22 |
+| Quyền quản trị kết hợp | Quản trị mở được lịch sử sử dụng, quản lý dụng cụ và chức năng điều phối ghế | Đạt API và Chrome cục bộ |
+
+Kết quả ngày 11/12/2026 (32/32) được lưu riêng trong [evidence/2026-12-11](evidence/2026-12-11/).
 
 | User story | Ca và quan sát | Kết quả |
 | --- | --- | --- |
@@ -22,4 +30,4 @@
 | 60 món thành nhiều ô trên màn hình kỹ thuật | Nhóm theo 4 loại, mã giữ nội bộ | Chrome kiểm 4 thẻ và 0 thẻ món |
 | Quyền kỹ thuật xem lịch nhưng không được đổi ghế | API lịch theo ngày chỉ đọc | Ca 32 và Chrome |
 
-**Giới hạn:** chưa có kiểm trên điện thoại vật lý, mạng trường/HTTPS, mail thật, tải đồng thời lớn, backup/restore, triển khai công khai hoặc UAT. Ca tự động dùng đồng hồ mô phỏng. Không ghi các mục này là đã nghiệm thu tại trường.
+**Giới hạn:** chưa kiểm bản 1.0.3 trên điện thoại vật lý, máy chủ sv22, cổng email thật, tải đồng thời lớn, backup/restore hoặc UAT. Ca tự động dùng đồng hồ mô phỏng. Khi bật đăng ký không xác minh, người dùng có thể nhập email trường chưa thuộc quyền kiểm soát của họ; thủ thư cần đối chiếu thẻ sinh viên lúc nhận chỗ. Không ghi các mục này là đã nghiệm thu tại trường.

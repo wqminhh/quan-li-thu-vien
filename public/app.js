@@ -129,8 +129,9 @@ function signIn(after, mode = 'login', email = '') {
   const newPasswordAttrs = 'autocomplete="new-password" inputmode="numeric" pattern="[0-9]{8,256}" title="Nhập từ 8 đến 256 chữ số"';
   const passwordAttrs = signup ? newPasswordAttrs + ' aria-describedby="password-hint"' : 'autocomplete="current-password"';
   dialog(signup ? 'Đăng ký sinh viên' : 'Đăng nhập thư viện',
-    '<form class="auth-form"><label>' + (signup ? 'Email sinh viên' : 'Email trường') + '<input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="160" required></label>'
-    + (signup ? '<small>Dùng email có đuôi @' + esc(config.domain) + '.</small>' : '')
+    '<form class="auth-form"><label>' + (signup ? 'Email sinh viên' : 'Email đăng nhập') + '<input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="160" required></label>'
+    + (signup ? '<small>Dùng email có đuôi @' + esc(config.domain) + '.</small>'
+      + (config.unverified ? '<p class="notice">Email chưa được xác minh. Khi đến nhận chỗ, hãy mang thẻ sinh viên để thủ thư đối chiếu.</p>' : '') : '')
     + '<label for="auth-password">Mật khẩu</label><div class="password-field"><input id="auth-password" name="password" type="password" maxlength="256" ' + passwordAttrs + ' required>'
     + '<button type="button" id="show-password" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>'
     + (signup ? '<small id="password-hint">Dùng ít nhất 8 chữ số.</small><label>Nhập lại mật khẩu<input name="confirmPassword" type="password" maxlength="256" ' + newPasswordAttrs + ' required></label>' : '')
@@ -334,7 +335,7 @@ function renderSessionControls() {
   $('[data-page="quan-tri"]').hidden = !viewer || !['staff','admin'].includes(viewer.role);
   $('[data-page="dat-cho"]').hidden = viewer?.role === 'technical';
   $('[data-page="cho-cua-toi"]').hidden = viewer?.role === 'technical';
-  $('[data-page="lich-su"]').hidden = viewer?.role !== 'technical';
+  $('[data-page="lich-su"]').hidden = !viewer || !['technical','admin'].includes(viewer.role);
   renderAccount(viewer);
   $('#notifications').hidden = !viewer;
   $('#register').hidden = Boolean(viewer) || !registration?.enabled;
@@ -960,7 +961,7 @@ function route() {
   const params = new URLSearchParams(query);
   const qr = /^check-in=([a-f0-9]{40})$/.exec(page);
   if (!(page in pages)) page = 'dat-cho';
-  if (page === 'lich-su' && user?.role !== 'technical') page = 'dung-cu';
+  if (page === 'lich-su' && !['technical','admin'].includes(user?.role)) page = 'dung-cu';
   if (page === 'dieu-phoi' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
   if (page === 'quan-tri' && (!user || !['staff','admin'].includes(user.role))) page = 'dung-cu';
   if (user?.role === 'technical' && ['dat-cho','cho-cua-toi'].includes(page)) page = 'dung-cu';
@@ -1072,7 +1073,7 @@ function route() {
 }
 
 async function refreshTechnicalHistory() {
-  if (state.page !== 'lich-su' || state.catalog?.viewer?.role !== 'technical') return;
+  if (state.page !== 'lich-su' || !['technical','admin'].includes(state.catalog?.viewer?.role)) return;
   const node = $('#technical-history');
   const date = $('#technical-history-date')?.value;
   if (!node || !date) return;

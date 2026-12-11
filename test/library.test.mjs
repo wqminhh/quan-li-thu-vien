@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { openLibrary } from '../library.mjs';
 import { makeServer } from '../server.mjs';
+import { provisionPilotAccounts } from '../scripts/provision-pilot-accounts.mjs';
 
 const time = hhmm => Date.parse('2026-12-07T' + hhmm + ':00+07:00');
 const start = time('09:00');
@@ -47,6 +48,52 @@ test('dữ liệu vận hành có đúng 35 ghế Phòng 512 và số lượng d
   } finally {
     library.db.close();
   }
+});
+
+test('năm tài khoản thử trên dữ liệu vận hành có mật khẩu riêng và quản trị đủ hai nhóm quyền', () => {
+  const library = openLibrary(':memory:', { demo: false, adminEmail: 'quantri@vju.ac.vn',
+    adminPassword: 'MatKhauQuanTriAnToan!', clock: () => start });
+  try {
+    const accounts = provisionPilotAccounts(library.db);
+    assert.equal(accounts.length, 5);
+    assert.equal(new Set(accounts.map(account => account.password)).size, 5);
+    assert.ok(accounts.every(account => /^[0-9]{20}$/.test(account.password)));
+    assert.throws(() => provisionPilotAccounts(library.db), /đã tồn tại/);
+    for (const account of accounts) {
+      const viewer = library.viewer(library.login(account.email, account.password));
+      assert.equal(viewer.role, account.role);
+    }
+    const admin = accounts.find(account => account.role === 'admin');
+    const session = library.login(admin.email, admin.password);
+    const viewer = library.viewer(session);
+    assert.ok(library.adminData(viewer).users.length >= 6);
+    assert.ok(library.equipment.list(viewer).types.length >= 4);
+    assert.ok(Array.isArray(library.history(viewer, '2026-12-07', false)));
+    assert.ok(library.equipment.configure(viewer, { type: 'stock', name: 'Mic', quantity: 1 }));
+    const rotated = provisionPilotAccounts(library.db, { rotate: true });
+    assert.equal(library.viewer(session), null);
+    assert.throws(() => library.login(admin.email, admin.password), /không đúng/);
+    assert.equal(library.viewer(library.login(admin.email, rotated.find(account => account.role === 'admin').password)).role, 'admin');
+    assert.deepEqual(library.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    library.db.close();
+  }
+});
+
+test('đăng ký sinh viên trên dữ liệu vận hành chỉ mở khi bật tùy chọn chưa xác minh email', async t => {
+  const closed = await fixture(t, { demo: false });
+  assert.equal((await closed.api('/catalog')).body.registration.enabled, false);
+  const body = { email: 'ban@st.vju.ac.vn', password: '9081726354', confirmPassword: '9081726354' };
+  assert.equal((await closed.api('/register', { method: 'POST', body })).status, 403);
+
+  const open = await fixture(t, { demo: false, serverOptions: { allowUnverifiedRegistration: true } });
+  assert.deepEqual((await open.api('/catalog')).body.registration,
+    { enabled: true, domain: 'st.vju.ac.vn', verify: false, unverified: true, passwordReset: false });
+  assert.equal((await open.api('/register', { method: 'POST', body: { ...body, email: 'ban@gmail.com' } })).status, 400);
+  const registered = await open.api('/register', { method: 'POST', body });
+  assert.equal(registered.status, 200);
+  assert.equal(registered.body.role, 'student');
+  assert.equal((await open.api('/register', { method: 'POST', body })).status, 409);
 });
 
 async function fixture(t, { disk = false, legacy = false, demo = true, serverOptions = {} } = {}) {

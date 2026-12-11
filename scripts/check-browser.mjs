@@ -59,7 +59,7 @@ try {
     requests.set(id, { resolve, reject });
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
-  async function tab(width, height, mobile) {
+  async function tab(width, height, mobile, url = base) {
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -77,7 +77,7 @@ try {
     };
     await call('Runtime.enable');
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
-    await call('Page.navigate', { url: base });
+    await call('Page.navigate', { url });
     try { await until('!!document.querySelector("[data-seat]")', 'sơ đồ'); }
     catch (error) { throw new Error(error.message + ' · ' + await evaluate('document.querySelector("#toast")?.textContent + " | " + document.querySelector("#map-content")?.textContent + " | " + document.querySelector("#space")?.innerHTML')); }
     return { evaluate, click, until, screenshot };
@@ -363,6 +363,9 @@ try {
 
   const admin = await tab(1024, 850, false);
   await login(admin, 'admin');
+  assert.equal(await admin.evaluate("!document.querySelector('[data-page=lich-su]').hidden"), true);
+  await admin.click('nav [data-page="lich-su"]');
+  await admin.until('!!document.querySelector("#technical-history .record, #technical-history .empty")', 'quản trị xem lịch sử sử dụng');
   await admin.click('nav [data-page="quan-tri"]');
   await admin.until('!!document.querySelector("[data-card=rules] summary")', 'trang cấu hình quản trị');
   await admin.click('[data-card="rules"] summary');
@@ -503,6 +506,23 @@ try {
   await mobile.until('document.querySelectorAll("[data-request]").length === 4', 'mượn dụng cụ trên điện thoại');
   await mobile.screenshot('equipment-student-mobile.png');
 
+  const productionLibrary = openLibrary(':memory:', { demo: false, adminEmail: 'quantri@vju.ac.vn',
+    adminPassword: 'MatKhauQuanTriAnToan!', clock: () => now });
+  const productionServer = makeServer(productionLibrary, { allowUnverifiedRegistration: true });
+  await new Promise(resolve => productionServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const signup = await tab(390, 844, true, 'http://127.0.0.1:' + productionServer.address().port);
+    await signup.until('!document.querySelector("#register").hidden', 'hiện nút đăng ký trên dữ liệu vận hành');
+    await signup.click('#register');
+    await signup.until('document.querySelector("#dialog-content")?.textContent.includes("Email chưa được xác minh")',
+      'nhắc đối chiếu thẻ sinh viên khi đăng ký chưa xác minh');
+    await signup.screenshot('register-unverified-mobile.png');
+  } finally {
+    productionServer.closeStreams();
+    await new Promise(resolve => productionServer.close(resolve));
+    productionLibrary.db.close();
+  }
+
   assert.deepEqual(errors, []);
   const mode = await staff.evaluate('navigator.userAgent');
   console.log('Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).');
@@ -513,6 +533,7 @@ try {
   console.log('Hai phiên trình duyệt: phiên bị thu hồi xóa lịch và hộp thoại, bỏ phản hồi cũ và tải lại đúng lịch sau đăng nhập.');
   console.log('Biểu đồ Phòng 501: cao điểm 09:00–10:00 (2,3%), Dãy A 4,8%, Dãy B 1,1%; đối chiếu đúng số phút trong CSV.');
   console.log('Ghế cá nhân: quá hạn 12:15, tự giải phóng 12:20, nhận 12:30–13:00 sau khi SSE kết nối lại và hiển thị lý do lượt chờ ngắn kết thúc.');
+  console.log('Đăng ký trên dữ liệu vận hành chưa có email gateway: nút hiển thị trên điện thoại và có hướng dẫn đối chiếu thẻ.');
 } finally {
   socket?.close();
   chrome.kill();

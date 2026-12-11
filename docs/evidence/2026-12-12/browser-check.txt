@@ -1,0 +1,9 @@
+Fixture: 2026-12-07 08:59 Asia/Ho_Chi_Minh (simulated clock).
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+Sơ đồ phòng có 33 ghế, quầy thủ thư, cửa và ba kệ. Cuộn sơ đồ và chọn ghế trên điện thoại đều đạt.
+Gợi ý 60/30 phút, khóa xác nhận khi đang tải và giữ nguyên thời lượng khi chọn gợi ý đều đạt.
+Chrome: điện thoại 390 px, máy tính 1440 px, đặt online, lịch cá nhân, xếp trực tiếp, SSE và quyền giao diện đều đạt.
+Hai phiên trình duyệt: phiên bị thu hồi xóa lịch và hộp thoại, bỏ phản hồi cũ và tải lại đúng lịch sau đăng nhập.
+Biểu đồ Phòng 501: cao điểm 09:00–10:00 (2,3%), Dãy A 4,8%, Dãy B 1,1%; đối chiếu đúng số phút trong CSV.
+Ghế cá nhân: quá hạn 12:15, tự giải phóng 12:20, nhận 12:30–13:00 sau khi SSE kết nối lại và hiển thị lý do lượt chờ ngắn kết thúc.
+Đăng ký trên dữ liệu vận hành chưa có email gateway: nút hiển thị trên điện thoại và có hướng dẫn đối chiếu thẻ.

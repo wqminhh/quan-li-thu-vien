@@ -1,10 +1,10 @@
 import { randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { Problem, validateStudentPassword } from './library.mjs';
 
-export function studentRegistration(library, { mailGateway, mailKey }) {
+export function studentRegistration(library, { mailGateway, mailKey, allowUnverified = false }) {
   const domain = 'st.vju.ac.vn';
   const verify = Boolean(mailGateway && mailKey);
-  const enabled = verify || library.demo;
+  const enabled = verify || library.demo || allowUnverified;
   const pending = new Map();
   const resets = new Map();
 
@@ -88,5 +88,6 @@ export function studentRegistration(library, { mailGateway, mailKey }) {
     for (const [email, entry] of pending) if (entry.expires <= now) pending.delete(email);
     for (const [email, entry] of resets) if (entry.expires <= now) resets.delete(email);
   }
-  return { config: { enabled, domain, verify, passwordReset: verify }, submit, requestReset, confirmReset, expire };
+  return { config: { enabled, domain, verify, unverified: allowUnverified && !verify && !library.demo,
+    passwordReset: verify }, submit, requestReset, confirmReset, expire };
 }
