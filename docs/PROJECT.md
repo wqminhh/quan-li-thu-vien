@@ -24,6 +24,8 @@ Ba hướng đã cân nhắc: chỉ công bố sơ đồ, chỉ xếp tại qu�
 
 Phòng 501: A01–A11 gần cửa sổ, B01–B22 trong phòng. Phòng 512: 11 chỗ dãy cửa sổ và 24 chỗ quanh sáu bàn. Số ghế 512 theo xác nhận chủ dự án; vị trí thực tế chưa được kiểm đếm độc lập. Ảnh là tùy chọn. Mã món dụng cụ chỉ là khóa nội bộ của SQLite, không hiển thị trên giao diện.
 
+Mục tiêu đo lường, ranh giới trong/ngoài phạm vi, giả định và ràng buộc được chốt tại [GOALS-SCOPE](GOALS-SCOPE.md); kiến trúc và đặc tả API tại [SYSTEM-DESIGN](SYSTEM-DESIGN.md).
+
 ## 3. User story và điều kiện chấp nhận
 
 | ID | Ưu tiên | Ai cần gì, để làm gì | Điều kiện chấp nhận |

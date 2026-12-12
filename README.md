@@ -18,9 +18,11 @@ Sinh viên và thủ thư dùng chung lịch để biết chỗ nào trống tro
 | Nội dung | Tài liệu |
 | --- | --- |
 | Ý tưởng, phạm vi, user story và tiêu chí chấp nhận | [PROJECT](docs/PROJECT.md) |
+| Mục tiêu, phạm vi, giả định, ràng buộc và tiêu chí thành công | [GOALS-SCOPE](docs/GOALS-SCOPE.md) |
 | Phân rã công việc, kế hoạch 4 tuần và nhật ký | [PLAN](docs/PLAN.md) |
 | Trình tự 10 công việc và hiện vật | [WORKLOG](docs/WORKLOG.md) |
 | Thiết kế, mô hình dữ liệu, API và triển khai | [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| System design chi tiết: kiến trúc, cấu trúc mã, đặc tả API | [SYSTEM-DESIGN](docs/SYSTEM-DESIGN.md) |
 | Rủi ro, cấu hình và quản lý thay đổi | [RISKS](docs/RISKS.md) |
 | Kết quả kiểm thử và truy vết nghiệm thu | [TEST-REPORT](docs/TEST-REPORT.md) |
 | Đánh giá vận hành và nghiệm thu nội bộ | [RELEASE](docs/RELEASE.md) |

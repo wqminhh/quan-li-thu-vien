@@ -62,3 +62,5 @@ Luồng đặt: chọn phòng/giờ → API trạng thái cả khoảng → xác
 ## Triển khai và giới hạn
 
 Node.js >=24.2, một tiến trình và SQLite cục bộ đã được thử. `npm run dev:demo` cố định `data-demo/`; `npm run dev` dùng `.env` và `DATA_DIR` vận hành. `.env.example` chỉ là mẫu, `.env` bị Git bỏ qua. Vận hành cần admin thật, HTTPS, `SECURE_COOKIE=1`, lưu trữ bền vững, proxy tắt buffering SSE và kiểm sao lưu/khôi phục. Email/SSO và triển khai tại trường chưa được xác minh.
+
+Xem [SYSTEM-DESIGN](SYSTEM-DESIGN.md) để có kiến trúc, cấu trúc mã nguồn, sơ đồ trạng thái và đặc tả đầy đủ từng endpoint.
